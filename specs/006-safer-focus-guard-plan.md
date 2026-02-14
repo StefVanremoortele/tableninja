@@ -36,3 +36,6 @@ Task Checklist: `tasks/006-safer-focus-guard-tasks.md`
 - New config/settings fields
 - Tests for decision matrix
 
+## Understanding Estimation (After Planning)
+- 9/10
+

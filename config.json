@@ -31,6 +31,8 @@
       "monitor": null,
       "detection": {
         "window_class": "PokerStarsTableFrameClass",
+        "title_pattern": null,
+        "title_contains_any": [],
         "exclude_titles": [
           "Lobby",
           "Cashier",
@@ -42,6 +44,7 @@
       "enabled": true,
       "monitor": null,
       "detection": {
+        "window_class": null,
         "title_pattern": "NLH",
         "title_contains_any": [
           "Hold'em",
@@ -61,6 +64,7 @@
       "enabled": true,
       "monitor": null,
       "detection": {
+        "window_class": null,
         "title_pattern": ": Buy-in ",
         "title_contains_any": [
           "Hold'em",

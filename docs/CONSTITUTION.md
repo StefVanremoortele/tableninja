@@ -1,6 +1,6 @@
 # Configuration Reference
 ## Governance
-- read docs/ARCHITECTURE.md before owrking out a plan
+- read docs/ARCHITECTURE.md before working out a plan
 - always write out a plan before doing an implementation
 - always add an estimation on a scale of 10 on how well you understood the exercise after writing a plan
 - always add an estimation on a scale of 10 on the quality of the implementation after executing a list of tasks that belongs to a plan
