@@ -113,13 +113,19 @@ Monitor indices come from `monitor_info.get_monitors()`, sorted left-to-right.
 "cycling": {
   "highlight_color": [96, 0, 255],
   "border_thickness": 8,
-  "auto_dismiss_ms": 3000
+  "auto_dismiss_ms": 3000,
+  "wrap": true,
+  "skip_minimized": false,
+  "scope": "all"
 }
 ```
 
 - `highlight_color`: RGB array `[r, g, b]`
 - `border_thickness`: overlay border thickness in pixels
 - `auto_dismiss_ms`: currently not applied by active tracking/cycling flow (reserved for future behavior)
+- `wrap`: if `false`, cycling stops at first/last table instead of wrapping around
+- `skip_minimized`: if `true`, minimized table windows are excluded from cycling
+- `scope`: cycling filter mode: `all`, `platform`, or `current_monitor`
 
 ## Tracking
 

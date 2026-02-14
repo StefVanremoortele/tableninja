@@ -93,7 +93,10 @@
       255
     ],
     "border_thickness": 8,
-    "auto_dismiss_ms": 3000
+    "auto_dismiss_ms": 3000,
+    "wrap": true,
+    "skip_minimized": false,
+    "scope": "all"
   },
   "tracking": {
     "enabled": true

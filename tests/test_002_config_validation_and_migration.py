@@ -53,3 +53,17 @@ class ConfigValidationAndMigrationTests(TestCase):
             load_config_file("tests/fixtures/does_not_exist.json")
 
         self.assertIn("Config file not found", "\n".join(ctx.exception.errors))
+
+    def test_prepare_config_rejects_invalid_cycling_scope_settings(self) -> None:
+        raw = json.loads((FIXTURES / "config_valid.json").read_text(encoding="utf-8-sig"))
+        raw["cycling"]["scope"] = "invalid_scope"
+        raw["cycling"]["wrap"] = "yes"
+        raw["cycling"]["skip_minimized"] = "no"
+
+        with self.assertRaises(ConfigValidationError) as ctx:
+            prepare_config(raw)
+
+        joined = "\n".join(ctx.exception.errors)
+        self.assertIn("cycling.scope", joined)
+        self.assertIn("cycling.wrap", joined)
+        self.assertIn("cycling.skip_minimized", joined)

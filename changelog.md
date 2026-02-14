@@ -22,3 +22,8 @@
 - TESTHAR-03: Added anonymized real-world style detection fixture set (`tests/fixtures/detection_rule_cases.json`).
 - TESTHAR-04: Added false-positive regression scenarios and disabled-platform handling checks.
 - TESTHAR-05: Documented detection test commands and maintenance workflow in `docs/DEVELOPMENT.md`.
+- CYCLUX-01: Extended cycling schema/defaults/validation with `wrap`, `skip_minimized`, and `scope` fields.
+- CYCLUX-02: Implemented no-wrap boundary behavior and minimized-window skipping in `WindowCycler`.
+- CYCLUX-03: Implemented cycling scopes (`all`, `platform`, `current_monitor`) with monitor-aware filtering.
+- CYCLUX-04: Improved cycling feedback to include position, platform, and active scope in each cycle message.
+- CYCLUX-05: Added settings controls for cycling scope/wrap/skip-minimized and new behavior tests (`test_005_better_cycling_ux.py`).

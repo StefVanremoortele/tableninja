@@ -225,7 +225,12 @@ def main() -> None:
         tracker = ActiveWindowTracker(config["platforms"], color, thickness)
 
     # Window cycler (delegates overlay to tracker)
-    cycler = WindowCycler(config["platforms"], cycling_config, tracker=tracker)
+    cycler = WindowCycler(
+        config["platforms"],
+        cycling_config,
+        tracker=tracker,
+        layout_commands_config=config.get("layout_commands", {}),
+    )
 
     # Build hotkey map
     tile_hotkeys = _resolve_tile_hotkeys(config)
@@ -249,6 +254,10 @@ def main() -> None:
         configure_logging(new_config, os.path.dirname(os.path.abspath(__file__)))
         # Update platform filters live
         cycler.update_platforms(new_config["platforms"])
+        cycler.update_cycling_config(
+            new_config.get("cycling", {}),
+            new_config.get("layout_commands", {}),
+        )
         if tracker:
             tracker.update_platforms(new_config["platforms"])
         # Update tracker style live

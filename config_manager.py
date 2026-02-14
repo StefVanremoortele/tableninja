@@ -49,6 +49,9 @@ DEFAULT_ROOT_CONFIG: dict = {
         "highlight_color": [255, 165, 0],
         "border_thickness": 4,
         "auto_dismiss_ms": 3000,
+        "wrap": True,
+        "skip_minimized": False,
+        "scope": "all",
     },
     "tracking": {
         "enabled": True,
@@ -234,6 +237,18 @@ def _validate_cycling(config: dict, errors: list[str]) -> None:
     auto_dismiss_ms = cycling.get("auto_dismiss_ms")
     if not isinstance(auto_dismiss_ms, int) or auto_dismiss_ms < 0:
         errors.append("cycling.auto_dismiss_ms must be a non-negative integer.")
+
+    wrap = cycling.get("wrap")
+    if not isinstance(wrap, bool):
+        errors.append("cycling.wrap must be a boolean.")
+
+    skip_minimized = cycling.get("skip_minimized")
+    if not isinstance(skip_minimized, bool):
+        errors.append("cycling.skip_minimized must be a boolean.")
+
+    scope = cycling.get("scope")
+    if scope not in {"all", "platform", "current_monitor"}:
+        errors.append("cycling.scope must be one of ['all', 'platform', 'current_monitor'].")
 
 
 def _validate_tracking(config: dict, errors: list[str]) -> None:

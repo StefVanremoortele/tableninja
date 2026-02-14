@@ -456,6 +456,32 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
         row=1, column=1, padx=5, pady=4, sticky="w"
     )
 
+    ttk.Label(appear_tab, text="Cycle scope:").grid(row=2, column=0, sticky="w", padx=(0, 8))
+    cycle_scope_var = tk.StringVar(value=cycling_cfg.get("scope", "all"))
+    ttk.Combobox(
+        appear_tab,
+        textvariable=cycle_scope_var,
+        values=["all", "platform", "current_monitor"],
+        width=20,
+        state="readonly",
+    ).grid(row=2, column=1, padx=5, pady=4, sticky="w")
+
+    wrap_var = tk.BooleanVar(value=cycling_cfg.get("wrap", True))
+    ttk.Checkbutton(appear_tab, text="Wrap cycling at ends", variable=wrap_var).grid(
+        row=3, column=0, columnspan=2, sticky="w", pady=4
+    )
+
+    skip_min_var = tk.BooleanVar(value=cycling_cfg.get("skip_minimized", False))
+    ttk.Checkbutton(appear_tab, text="Skip minimized tables", variable=skip_min_var).grid(
+        row=4, column=0, columnspan=2, sticky="w", pady=4
+    )
+
+    ttk.Label(
+        appear_tab,
+        text="Scope 'platform' uses platform filter from Hotkeys tab.",
+        style="Hint.TLabel",
+    ).grid(row=5, column=0, columnspan=3, sticky="w", pady=(4, 0))
+
     # =================================================================
     # Button bar (pinned at bottom, outside notebook)
     # =================================================================
@@ -537,6 +563,9 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
                 **config.get("cycling", {}),
                 "highlight_color": list(color_var),
                 "border_thickness": thick_var.get(),
+                "scope": cycle_scope_var.get(),
+                "wrap": wrap_var.get(),
+                "skip_minimized": skip_min_var.get(),
             },
         }
 
