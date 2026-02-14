@@ -1,0 +1,14 @@
+# Configuration Reference
+## Governance
+- read docs/ARCHITECTURE.md before owrking out a plan
+- always write out a plan before doing an implementation
+- always write out a spec file before working out a plan (fileformat: <000-spec-definition.md>)
+- always write out a plan with the same name of the spec in the same folder, with a *-plan.md postfix (fileformat: <000-spec-definition-plan.md>)
+- spec files and plan files
+- always include a checklist of TODOs in an .md file, with a given feature tag to make it easily recognizable in the content (fileformat: <00-spec-definition-tasks.md>)
+- always commit to git before and after implementing a plan
+- Always write changes to a changelog.md file after each TODO implementation
+- respect the following commit style: Feature tag - summary of the changes in simple terms
+
+
+Clauses in this file should at all times be respected
