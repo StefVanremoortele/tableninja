@@ -10,6 +10,11 @@ This codebase started as a proof of concept and is now documented and structured
 
 - Global hotkeys for:
   - Tile all detected table windows
+  - Tile active monitor only
+  - Tile platform-filtered tables
+  - Minimize all detected table windows
+  - Restore all detected table windows
+  - Maximize active poker table
   - Cycle to next/previous table
 - Platform detection rules per poker client:
   - `window_class` matching (exact)
@@ -20,16 +25,17 @@ This codebase started as a proof of concept and is now documented and structured
   - Active monitor selection (`grid.monitor_indices`)
   - Grid layout (`rows`, `cols`, `padding`, `gap`)
   - Distribution modes (`balanced`, `fill_first`)
+  - Resize modes (`resize_fill`, `move_only`, `ratio_fit`)
   - Optional per-platform monitor routing (`platforms.<name>.monitor`)
 - Active table highlight overlay and focus tracking
 - System tray icon with Settings / Tile Now / Exit
-- Tkinter settings dialog with live layout preview
+- CustomTkinter settings dialog with live layout preview
 
 ## Requirements
 
 - OS: Windows 10/11 (uses Win32 APIs directly via `ctypes`)
 - Python: 3.9+ recommended (3.11 preferred)
-- No third-party Python dependencies required
+- Python package: `customtkinter`
 
 ## Quick Start
 
@@ -37,6 +43,7 @@ This codebase started as a proof of concept and is now documented and structured
 2. Run:
 
 ```powershell
+pip install customtkinter
 python main.py
 ```
 

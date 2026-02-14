@@ -7,22 +7,19 @@ from typing import Callable
 
 
 def open_settings_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> None:
-    """Open a tkinter settings dialog in a daemon thread.
+    """Open the CustomTkinter settings dialog in a daemon thread."""
 
-    Args:
-        config_path: Path to config.json (read on open, written on save).
-        on_config_saved: Called with the new config dict after saving.
-    """
-    t = threading.Thread(target=_run_dialog, args=(config_path, on_config_saved), daemon=True)
+    def _worker() -> None:
+        try:
+            _run_dialog(config_path, on_config_saved)
+        except Exception as exc:
+            print(f"ERROR: Failed to open settings dialog: {exc}")
+
+    t = threading.Thread(target=_worker, daemon=True)
     t.start()
 
 
 def _build_monitor_options(monitors: list) -> list[tuple[str, list[int]]]:
-    """Build friendly monitor selection options from detected monitors.
-
-    Returns list of (display_label, indices_list) tuples.
-    Includes individual monitors, "All monitors", and pair combinations for 3+ monitors.
-    """
     options: list[tuple[str, list[int]]] = []
     n = len(monitors)
     if n == 0:
@@ -31,14 +28,13 @@ def _build_monitor_options(monitors: list) -> list[tuple[str, list[int]]]:
 
     for i, m in enumerate(monitors):
         tag = " (primary)" if m.is_primary else ""
-        options.append((f"Monitor {i} only  \u2014  {m.width}x{m.height}{tag}", [i]))
+        options.append((f"Monitor {i} only - {m.width}x{m.height}{tag}", [i]))
 
     if n >= 2:
         all_indices = list(range(n))
         label_parts = ", ".join(str(i) for i in all_indices)
         options.append((f"All monitors ({label_parts})", all_indices))
 
-    # Add pair combinations for 3+ monitors
     if n >= 3:
         for pair in itertools.combinations(range(n), 2):
             options.append((f"Monitors {pair[0]} and {pair[1]}", list(pair)))
@@ -47,531 +43,481 @@ def _build_monitor_options(monitors: list) -> list[tuple[str, list[int]]]:
 
 
 def _build_platform_monitor_options(monitors: list) -> list[tuple[str, int | None]]:
-    """Build per-platform monitor assignment options.
-
-    Returns list of (display_label, monitor_index_or_None) tuples.
-    """
     options: list[tuple[str, int | None]] = [("Auto (grid setting)", None)]
     for i, m in enumerate(monitors):
         tag = " (primary)" if m.is_primary else ""
-        options.append((f"Monitor {i}  \u2014  {m.width}x{m.height}{tag}", i))
+        options.append((f"Monitor {i} - {m.width}x{m.height}{tag}", i))
     return options
 
 
 def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> None:
     import tkinter as tk
-    from tkinter import ttk, colorchooser, messagebox
+    from tkinter import colorchooser, messagebox
+
+    try:
+        import customtkinter as ctk
+    except ImportError as exc:
+        raise RuntimeError(
+            "CustomTkinter is required. Install it with: pip install customtkinter"
+        ) from exc
+
     from monitor_info import get_monitors
-    from config_manager import prepare_config, ConfigValidationError
+    from config_manager import ConfigValidationError, prepare_config
 
     with open(config_path, "r", encoding="utf-8") as f:
         config = json.load(f)
 
-    # Snapshot real monitors once for the preview
-    real_monitors = get_monitors()
+    monitors = get_monitors()
 
-    root = tk.Tk()
+    ctk.set_appearance_mode("system")
+    ctk.set_default_color_theme("blue")
+
+    root = ctk.CTk()
     root.title("TableNinja Settings")
-    root.geometry("620x620")
-    root.minsize(500, 420)
-    root.resizable(True, True)
+    root.geometry("980x760")
+    root.minsize(820, 620)
+    root.grid_rowconfigure(0, weight=1)
+    root.grid_columnconfigure(0, weight=1)
 
-    # --- Global styling ---
-    FONT = ("Segoe UI", 11)
-    FONT_SMALL = ("Segoe UI", 10)
-    FONT_HINT = ("Segoe UI", 9)
-    SECTION_PAD = 12
+    shell = ctk.CTkFrame(root, corner_radius=12)
+    shell.grid(row=0, column=0, padx=12, pady=12, sticky="nsew")
+    shell.grid_rowconfigure(1, weight=1)
+    shell.grid_columnconfigure(0, weight=1)
 
-    style = ttk.Style()
-    style.configure(".", font=FONT)
-    style.configure("TLabel", font=FONT)
-    style.configure("TCheckbutton", font=FONT)
-    style.configure("TButton", font=FONT, padding=(10, 4))
-    style.configure("TLabelframe.Label", font=("Segoe UI", 11, "bold"))
-    style.configure("TSpinbox", font=FONT)
-    style.configure("TCombobox", font=FONT)
-    style.configure("TEntry", font=FONT)
-    style.configure("Hint.TLabel", font=FONT_HINT, foreground="gray")
-    style.configure("Save.TButton", font=("Segoe UI", 11, "bold"), padding=(16, 5))
+    header = ctk.CTkLabel(
+        shell,
+        text="TableNinja Settings",
+        font=ctk.CTkFont(size=24, weight="bold"),
+    )
+    header.grid(row=0, column=0, sticky="w", padx=16, pady=(14, 4))
 
-    root.option_add("*TCombobox*Listbox.font", FONT)
+    tabs = ctk.CTkTabview(shell)
+    tabs.grid(row=1, column=0, sticky="nsew", padx=12, pady=12)
 
-    # --- Notebook (tabs) ---
-    notebook = ttk.Notebook(root)
-    notebook.grid(row=0, column=0, sticky="nsew", padx=8, pady=(8, 0))
-    root.rowconfigure(0, weight=1)
-    root.columnconfigure(0, weight=1)
+    layout_tab = tabs.add("Layout")
+    platforms_tab = tabs.add("Platforms")
+    hotkeys_tab = tabs.add("Hotkeys")
+    appearance_tab = tabs.add("Appearance")
 
-    # =================================================================
-    # Tab 1: Layout
-    # =================================================================
-    layout_tab = ttk.Frame(notebook, padding=SECTION_PAD)
-    notebook.add(layout_tab, text="Layout")
+    # --- Layout tab ---
+    layout_tab.grid_columnconfigure(0, weight=0)
+    layout_tab.grid_columnconfigure(1, weight=1)
 
     grid_cfg = config.get("grid", {})
     per_mon = grid_cfg.get("per_monitor", {})
 
-    # --- Monitor selection ---
-    monitor_options = _build_monitor_options(real_monitors)
+    monitor_options = _build_monitor_options(monitors)
     monitor_labels = [label for label, _ in monitor_options]
-    monitor_index_map: dict[str, list[int]] = {label: indices for label, indices in monitor_options}
+    monitor_index_map = {label: indices for label, indices in monitor_options}
 
-    current_indices = grid_cfg.get("monitor_indices", [0, 1])
+    current_indices = grid_cfg.get("monitor_indices", [0])
     current_label = ""
     for label, indices in monitor_options:
         if indices == current_indices:
             current_label = label
             break
     if not current_label:
-        custom_label = f"Custom ({','.join(str(i) for i in current_indices)})"
-        monitor_labels.insert(0, custom_label)
-        monitor_index_map[custom_label] = current_indices
-        current_label = custom_label
+        current_label = f"Custom ({','.join(str(i) for i in current_indices)})"
+        monitor_labels.insert(0, current_label)
+        monitor_index_map[current_label] = current_indices
 
-    controls_frame = ttk.Frame(layout_tab)
-    controls_frame.grid(row=0, column=0, sticky="nw")
-
-    ttk.Label(controls_frame, text="Monitors:").grid(row=0, column=0, sticky="w", padx=(0, 8))
     mon_select_var = tk.StringVar(value=current_label)
-    mon_combo = ttk.Combobox(
-        controls_frame, textvariable=mon_select_var,
-        values=monitor_labels, width=30, state="readonly",
-    )
-    mon_combo.grid(row=0, column=1, padx=5, pady=4, sticky="w")
-
     mon_indices_var = tk.StringVar(value=",".join(str(i) for i in current_indices))
 
-    def _on_monitor_select(event=None):
-        label = mon_select_var.get()
-        indices = monitor_index_map.get(label, [])
-        mon_indices_var.set(",".join(str(i) for i in indices))
-
-    mon_combo.bind("<<ComboboxSelected>>", _on_monitor_select)
-
-    ttk.Label(controls_frame, text="Columns:").grid(row=1, column=0, sticky="w", padx=(0, 8))
     cols_var = tk.IntVar(value=per_mon.get("cols", 2))
-    ttk.Spinbox(controls_frame, textvariable=cols_var, from_=1, to=10, width=6, font=FONT).grid(
-        row=1, column=1, padx=5, pady=4, sticky="w"
-    )
-
-    ttk.Label(controls_frame, text="Rows:").grid(row=2, column=0, sticky="w", padx=(0, 8))
     rows_var = tk.IntVar(value=per_mon.get("rows", 2))
-    ttk.Spinbox(controls_frame, textvariable=rows_var, from_=1, to=10, width=6, font=FONT).grid(
-        row=2, column=1, padx=5, pady=4, sticky="w"
-    )
-
-    ttk.Label(controls_frame, text="Padding:").grid(row=3, column=0, sticky="w", padx=(0, 8))
     padding_var = tk.IntVar(value=grid_cfg.get("padding", 0))
-    ttk.Spinbox(controls_frame, textvariable=padding_var, from_=0, to=100, width=6, font=FONT).grid(
-        row=3, column=1, padx=5, pady=4, sticky="w"
-    )
-
-    ttk.Label(controls_frame, text="Gap:").grid(row=4, column=0, sticky="w", padx=(0, 8))
     gap_var = tk.IntVar(value=grid_cfg.get("gap", 0))
-    ttk.Spinbox(controls_frame, textvariable=gap_var, from_=0, to=100, width=6, font=FONT).grid(
-        row=4, column=1, padx=5, pady=4, sticky="w"
-    )
+    distribution_var = tk.StringVar(value=grid_cfg.get("distribution", "balanced"))
+    resize_mode_var = tk.StringVar(value=grid_cfg.get("resize_mode", "resize_fill"))
 
-    ttk.Label(controls_frame, text="Distribution:").grid(row=5, column=0, sticky="w", padx=(0, 8))
-    dist_var = tk.StringVar(value=grid_cfg.get("distribution", "balanced"))
-    ttk.Combobox(
-        controls_frame, textvariable=dist_var,
-        values=["balanced", "fill_first"], width=14, state="readonly",
-    ).grid(row=5, column=1, padx=5, pady=4, sticky="w")
-
-    # --- Window Size ---
     window_size = grid_cfg.get("window_size")
-    ws_w_str = str(window_size["width"]) if window_size else ""
-    ws_h_str = str(window_size["height"]) if window_size else ""
+    ws_w_var = tk.StringVar(value=str(window_size["width"]) if window_size else "")
+    ws_h_var = tk.StringVar(value=str(window_size["height"]) if window_size else "")
 
-    ttk.Label(controls_frame, text="Win width:").grid(row=6, column=0, sticky="w", padx=(0, 8))
-    ws_w_var = tk.StringVar(value=ws_w_str)
-    ttk.Entry(controls_frame, textvariable=ws_w_var, width=10, font=FONT).grid(
-        row=6, column=1, padx=5, pady=4, sticky="w"
-    )
+    r = 0
+    ctk.CTkLabel(layout_tab, text="Monitors").grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    mon_combo = ctk.CTkComboBox(layout_tab, values=monitor_labels, variable=mon_select_var, width=300)
+    mon_combo.grid(row=r, column=1, sticky="w", padx=10, pady=6)
 
-    ttk.Label(controls_frame, text="Win height:").grid(row=7, column=0, sticky="w", padx=(0, 8))
-    ws_h_var = tk.StringVar(value=ws_h_str)
-    ttk.Entry(controls_frame, textvariable=ws_h_var, width=10, font=FONT).grid(
-        row=7, column=1, padx=5, pady=4, sticky="w"
-    )
+    def _on_monitor_selected(_choice: str) -> None:
+        mon_indices_var.set(",".join(str(i) for i in monitor_index_map.get(mon_select_var.get(), [])))
+        _schedule_preview()
 
-    ttk.Label(controls_frame, text="Leave blank to auto-fill grid cells", style="Hint.TLabel").grid(
-        row=8, column=0, columnspan=2, sticky="w", pady=(4, 0)
-    )
+    mon_combo.configure(command=_on_monitor_selected)
 
-    # --- Live preview canvas ---
+    r += 1
+    ctk.CTkLabel(layout_tab, text="Columns").grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(layout_tab, textvariable=cols_var, width=120).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+
+    r += 1
+    ctk.CTkLabel(layout_tab, text="Rows").grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(layout_tab, textvariable=rows_var, width=120).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+
+    r += 1
+    ctk.CTkLabel(layout_tab, text="Padding").grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(layout_tab, textvariable=padding_var, width=120).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+
+    r += 1
+    ctk.CTkLabel(layout_tab, text="Gap").grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(layout_tab, textvariable=gap_var, width=120).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+
+    r += 1
+    ctk.CTkLabel(layout_tab, text="Distribution").grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkComboBox(
+        layout_tab,
+        values=["balanced", "fill_first"],
+        variable=distribution_var,
+        width=200,
+    ).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+
+    r += 1
+    ctk.CTkLabel(layout_tab, text="Resize mode").grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkComboBox(
+        layout_tab,
+        values=["resize_fill", "move_only", "ratio_fit"],
+        variable=resize_mode_var,
+        width=200,
+    ).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+
+    r += 1
+    ctk.CTkLabel(layout_tab, text="Window width (optional)").grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(layout_tab, textvariable=ws_w_var, width=120).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+
+    r += 1
+    ctk.CTkLabel(layout_tab, text="Window height (optional)").grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(layout_tab, textvariable=ws_h_var, width=120).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+
+    r += 1
+    ctk.CTkLabel(
+        layout_tab,
+        text="Leave width and height blank to auto-fill cells.",
+        text_color=("#4a4a4a", "#c5c5c5"),
+    ).grid(row=r, column=0, columnspan=2, sticky="w", padx=10, pady=(4, 2))
+
     preview = tk.Canvas(
-        layout_tab, width=280, height=180,
-        bg="#2b2b2b", highlightthickness=1, highlightbackground="#555",
+        layout_tab,
+        width=380,
+        height=220,
+        bg="#151515",
+        highlightthickness=1,
+        highlightbackground="#444",
     )
-    preview.grid(row=0, column=1, padx=(14, 0), sticky="ne")
+    preview.grid(row=0, column=2, rowspan=10, sticky="ne", padx=14, pady=8)
 
-    _preview_after_id: list[int | None] = [None]
+    preview_after_id: list[str | None] = [None]
 
-    def _update_preview(event=None):
+    def _update_preview() -> None:
         preview.delete("all")
-        if not real_monitors:
-            preview.create_text(140, 90, text="No monitors", fill="#888", font=FONT_HINT)
+        if not monitors:
+            preview.create_text(180, 105, text="No monitors", fill="#888")
             return
 
         try:
-            indices_str = mon_indices_var.get()
-            active_indices = [int(x.strip()) for x in indices_str.split(",") if x.strip()]
-        except ValueError:
-            active_indices = []
-
-        try:
-            cols = max(1, cols_var.get())
-            rows = max(1, rows_var.get())
-            padding = max(0, padding_var.get())
-            gap = max(0, gap_var.get())
-        except (tk.TclError, ValueError):
+            active_indices = [int(x.strip()) for x in mon_indices_var.get().split(",") if x.strip()]
+            cols = max(1, int(cols_var.get()))
+            rows = max(1, int(rows_var.get()))
+            pad = max(0, int(padding_var.get()))
+            gap = max(0, int(gap_var.get()))
+        except Exception:
             return
 
-        cw = preview.winfo_width() or 280
-        ch = preview.winfo_height() or 180
+        cw = preview.winfo_width() or 380
+        ch = preview.winfo_height() or 220
         margin = 14
 
-        min_x = min(m.x for m in real_monitors)
-        min_y = min(m.y for m in real_monitors)
-        max_x = max(m.x + m.width for m in real_monitors)
-        max_y = max(m.y + m.height for m in real_monitors)
+        min_x = min(m.x for m in monitors)
+        min_y = min(m.y for m in monitors)
+        max_x = max(m.x + m.width for m in monitors)
+        max_y = max(m.y + m.height for m in monitors)
         total_w = max_x - min_x
         total_h = max_y - min_y
-
-        if total_w == 0 or total_h == 0:
+        if total_w <= 0 or total_h <= 0:
             return
 
         scale = min((cw - 2 * margin) / total_w, (ch - 2 * margin) / total_h)
         off_x = margin + ((cw - 2 * margin) - total_w * scale) / 2
         off_y = margin + ((ch - 2 * margin) - total_h * scale) / 2
 
-        def to_canvas(px, py):
+        def to_canvas(px: int, py: int) -> tuple[float, float]:
             return off_x + (px - min_x) * scale, off_y + (py - min_y) * scale
 
-        for i, m in enumerate(real_monitors):
+        for i, m in enumerate(monitors):
             x1, y1 = to_canvas(m.x, m.y)
             x2, y2 = to_canvas(m.x + m.width, m.y + m.height)
             is_active = i in active_indices
-
-            fill = "#3a3a4a" if is_active else "#1e1e1e"
-            outline = "#6a6a8a" if is_active else "#333"
+            fill = "#1f2d3a" if is_active else "#101010"
+            outline = "#5f8398" if is_active else "#303030"
             preview.create_rectangle(x1, y1, x2, y2, fill=fill, outline=outline, width=1)
+            preview.create_text((x1 + x2) / 2, y1 + 12, text=f"Mon {i}", fill="#b0b0b0")
 
-            label_x = (x1 + x2) / 2
-            label_y = y1 + 12
-            preview.create_text(
-                label_x, label_y, text=f"Monitor {i}",
-                fill="#aaa" if is_active else "#555", font=("Segoe UI", 8),
-            )
+            if not is_active:
+                continue
 
-            if is_active:
-                pad_s = padding * scale
-                gap_s = gap * scale
-                inner_x1 = x1 + pad_s
-                inner_y1 = y1 + pad_s
-                inner_x2 = x2 - pad_s
-                inner_y2 = y2 - pad_s
-                inner_w = inner_x2 - inner_x1
-                inner_h = inner_y2 - inner_y1
+            pad_s = pad * scale
+            gap_s = gap * scale
+            inner_x1 = x1 + pad_s
+            inner_y1 = y1 + pad_s
+            inner_x2 = x2 - pad_s
+            inner_y2 = y2 - pad_s
+            inner_w = inner_x2 - inner_x1
+            inner_h = inner_y2 - inner_y1
+            if inner_w <= 0 or inner_h <= 0:
+                continue
 
-                if inner_w <= 0 or inner_h <= 0:
-                    continue
+            usable_w = inner_w - max(0, cols - 1) * gap_s
+            usable_h = inner_h - max(0, rows - 1) * gap_s
+            cell_w = usable_w / cols
+            cell_h = usable_h / rows
+            if cell_w <= 0 or cell_h <= 0:
+                continue
 
-                usable_w = inner_w - max(0, cols - 1) * gap_s
-                usable_h = inner_h - max(0, rows - 1) * gap_s
-                cell_w = usable_w / cols
-                cell_h = usable_h / rows
+            for row in range(rows):
+                for col in range(cols):
+                    cx1 = inner_x1 + col * (cell_w + gap_s)
+                    cy1 = inner_y1 + row * (cell_h + gap_s)
+                    cx2 = cx1 + cell_w
+                    cy2 = cy1 + cell_h
+                    preview.create_rectangle(cx1, cy1, cx2, cy2, fill="#2f4d63", outline="#7ea7c4")
 
-                if cell_w <= 0 or cell_h <= 0:
-                    continue
-
-                for r in range(rows):
-                    for c in range(cols):
-                        cx1 = inner_x1 + c * (cell_w + gap_s)
-                        cy1 = inner_y1 + r * (cell_h + gap_s)
-                        cx2 = cx1 + cell_w
-                        cy2 = cy1 + cell_h
-                        preview.create_rectangle(
-                            cx1, cy1, cx2, cy2,
-                            fill="#4a5a6a", outline="#7a8a9a", width=1,
-                        )
-
-    def _schedule_preview(*args):
-        if _preview_after_id[0] is not None:
-            root.after_cancel(_preview_after_id[0])
-        _preview_after_id[0] = root.after(50, _update_preview)
+    def _schedule_preview(*_args: object) -> None:
+        if preview_after_id[0] is not None:
+            root.after_cancel(preview_after_id[0])
+        preview_after_id[0] = root.after(50, _update_preview)
 
     mon_indices_var.trace_add("write", _schedule_preview)
     cols_var.trace_add("write", _schedule_preview)
     rows_var.trace_add("write", _schedule_preview)
     padding_var.trace_add("write", _schedule_preview)
     gap_var.trace_add("write", _schedule_preview)
-    dist_var.trace_add("write", _schedule_preview)
-    preview.bind("<Configure>", _schedule_preview)
+    preview.bind("<Configure>", lambda _evt: _schedule_preview())
 
-    # =================================================================
-    # Tab 2: Platforms
-    # =================================================================
-    plat_tab = ttk.Frame(notebook, padding=SECTION_PAD)
-    notebook.add(plat_tab, text="Platforms")
+    # --- Platforms tab ---
+    platforms_tab.grid_columnconfigure(0, weight=1)
 
     platform_vars: dict[str, tk.BooleanVar] = {}
     platform_monitor_vars: dict[str, tk.StringVar] = {}
-
-    plat_mon_options = _build_platform_monitor_options(real_monitors)
+    plat_mon_options = _build_platform_monitor_options(monitors)
     plat_mon_labels = [label for label, _ in plat_mon_options]
-    plat_mon_value_map: dict[str, int | None] = {label: val for label, val in plat_mon_options}
+    plat_mon_value_map = {label: val for label, val in plat_mon_options}
 
-    ttk.Label(plat_tab, text="Platform", font=("Segoe UI", 10, "bold")).grid(
-        row=0, column=0, sticky="w", padx=(0, 16)
+    ctk.CTkLabel(platforms_tab, text="Platform", font=ctk.CTkFont(weight="bold")).grid(
+        row=0, column=0, sticky="w", padx=10, pady=6
     )
-    ttk.Label(plat_tab, text="Enabled", font=("Segoe UI", 10, "bold")).grid(
-        row=0, column=1, sticky="w", padx=(0, 16)
+    ctk.CTkLabel(platforms_tab, text="Enabled", font=ctk.CTkFont(weight="bold")).grid(
+        row=0, column=1, sticky="w", padx=10, pady=6
     )
-    ttk.Label(plat_tab, text="Monitor", font=("Segoe UI", 10, "bold")).grid(
-        row=0, column=2, sticky="w"
+    ctk.CTkLabel(platforms_tab, text="Monitor", font=ctk.CTkFont(weight="bold")).grid(
+        row=0, column=2, sticky="w", padx=10, pady=6
     )
 
-    for i, (pkey, pcfg) in enumerate(config.get("platforms", {}).items()):
-        row = i + 1
-        display_name = pkey.replace("_", " ").title()
-        ttk.Label(plat_tab, text=display_name).grid(row=row, column=0, sticky="w", padx=(0, 16), pady=4)
+    for i, (pkey, pcfg) in enumerate(config.get("platforms", {}).items(), start=1):
+        ctk.CTkLabel(platforms_tab, text=pkey.replace("_", " ").title()).grid(
+            row=i, column=0, sticky="w", padx=10, pady=5
+        )
+        enabled_var = tk.BooleanVar(value=pcfg.get("enabled", True))
+        platform_vars[pkey] = enabled_var
+        ctk.CTkCheckBox(platforms_tab, text="", variable=enabled_var).grid(
+            row=i, column=1, sticky="w", padx=10, pady=5
+        )
 
-        var = tk.BooleanVar(value=pcfg.get("enabled", True))
-        platform_vars[pkey] = var
-        ttk.Checkbutton(plat_tab, variable=var).grid(row=row, column=1, sticky="w", padx=(0, 16), pady=4)
-
-        # Find current monitor assignment label
         current_mon = pcfg.get("monitor")
-        current_mon_label = plat_mon_labels[0]  # "Auto (grid setting)"
-        for lbl, val in plat_mon_options:
-            if val == current_mon:
-                current_mon_label = lbl
+        current_mon_label = plat_mon_labels[0]
+        for label, value in plat_mon_options:
+            if value == current_mon:
+                current_mon_label = label
                 break
-
         mon_var = tk.StringVar(value=current_mon_label)
         platform_monitor_vars[pkey] = mon_var
-        ttk.Combobox(
-            plat_tab, textvariable=mon_var,
-            values=plat_mon_labels, width=30, state="readonly",
-        ).grid(row=row, column=2, sticky="w", pady=4)
+        ctk.CTkComboBox(
+            platforms_tab,
+            values=plat_mon_labels,
+            variable=mon_var,
+            width=260,
+        ).grid(row=i, column=2, sticky="w", padx=10, pady=5)
 
-    hint_row = len(config.get("platforms", {})) + 1
-    ttk.Label(
-        plat_tab,
-        text="\"Auto\" uses the global monitor/grid setting. Specific monitor overrides grid routing.",
-        style="Hint.TLabel",
-        wraplength=450,
-    ).grid(row=hint_row, column=0, columnspan=3, sticky="w", pady=(12, 0))
+    ctk.CTkLabel(
+        platforms_tab,
+        text="Auto uses global grid monitors. Specific monitor overrides routing.",
+        text_color=("#4a4a4a", "#c5c5c5"),
+    ).grid(row=len(config.get("platforms", {})) + 1, column=0, columnspan=3, sticky="w", padx=10, pady=10)
 
-    # =================================================================
-    # Tab 3: Hotkeys
-    # =================================================================
-    hk_tab = ttk.Frame(notebook, padding=SECTION_PAD)
-    notebook.add(hk_tab, text="Hotkeys")
+    # --- Hotkeys tab ---
+    hotkeys_tab.grid_columnconfigure(1, weight=1)
 
     layout_commands_cfg = config.get("layout_commands", {})
     platform_filter_default = layout_commands_cfg.get("platform_filter", [])
     if not isinstance(platform_filter_default, list):
         platform_filter_default = []
-    platform_filter_str = ",".join(str(p) for p in platform_filter_default)
 
-    tile_all_default = config.get("hotkey_tile_all", config.get("hotkey", "ctrl+shift+t"))
-    tile_active_default = config.get("hotkey_tile_active_monitor", "ctrl+shift+a")
-    tile_platform_default = config.get("hotkey_tile_platform", "ctrl+shift+p")
+    tile_all_var = tk.StringVar(value=config.get("hotkey_tile_all", config.get("hotkey", "ctrl+shift+t")))
+    tile_active_var = tk.StringVar(value=config.get("hotkey_tile_active_monitor", "ctrl+shift+a"))
+    tile_platform_var = tk.StringVar(value=config.get("hotkey_tile_platform", "ctrl+shift+p"))
+    minimize_all_var = tk.StringVar(value=config.get("hotkey_minimize_all", "ctrl+shift+m"))
+    restore_all_var = tk.StringVar(value=config.get("hotkey_restore_all", "ctrl+shift+r"))
+    maximize_active_var = tk.StringVar(value=config.get("hotkey_maximize_active", "ctrl+shift+x"))
+    cycle_next_var = tk.StringVar(value=config.get("hotkey_cycle_next", "f5"))
+    cycle_prev_var = tk.StringVar(value=config.get("hotkey_cycle_prev", "f6"))
+    platform_filter_var = tk.StringVar(value=",".join(str(p) for p in platform_filter_default))
 
-    ttk.Label(hk_tab, text="Tile all:").grid(row=0, column=0, sticky="w", padx=(0, 8))
-    tile_all_hk = ttk.Entry(hk_tab, width=24, font=FONT)
-    tile_all_hk.insert(0, tile_all_default)
-    tile_all_hk.grid(row=0, column=1, padx=5, pady=4)
+    hotkey_rows = [
+        ("Tile all", tile_all_var),
+        ("Tile active monitor", tile_active_var),
+        ("Tile platform filter", tile_platform_var),
+        ("Minimize all tables", minimize_all_var),
+        ("Restore all tables", restore_all_var),
+        ("Maximize active table", maximize_active_var),
+        ("Cycle next", cycle_next_var),
+        ("Cycle prev", cycle_prev_var),
+    ]
 
-    ttk.Label(hk_tab, text="Tile active monitor:").grid(row=1, column=0, sticky="w", padx=(0, 8))
-    tile_active_hk = ttk.Entry(hk_tab, width=24, font=FONT)
-    tile_active_hk.insert(0, tile_active_default)
-    tile_active_hk.grid(row=1, column=1, padx=5, pady=4)
+    for idx, (label, var) in enumerate(hotkey_rows):
+        ctk.CTkLabel(hotkeys_tab, text=label).grid(row=idx, column=0, sticky="w", padx=10, pady=6)
+        ctk.CTkEntry(hotkeys_tab, textvariable=var, width=260).grid(row=idx, column=1, sticky="w", padx=10, pady=6)
 
-    ttk.Label(hk_tab, text="Tile platform filter:").grid(row=2, column=0, sticky="w", padx=(0, 8))
-    tile_platform_hk = ttk.Entry(hk_tab, width=24, font=FONT)
-    tile_platform_hk.insert(0, tile_platform_default)
-    tile_platform_hk.grid(row=2, column=1, padx=5, pady=4)
-
-    ttk.Label(hk_tab, text="Cycle next:").grid(row=3, column=0, sticky="w", padx=(0, 8))
-    next_hk = ttk.Entry(hk_tab, width=22, font=FONT)
-    next_hk.insert(0, config.get("hotkey_cycle_next", "f5"))
-    next_hk.grid(row=3, column=1, padx=5, pady=4)
-
-    ttk.Label(hk_tab, text="Cycle prev:").grid(row=4, column=0, sticky="w", padx=(0, 8))
-    prev_hk = ttk.Entry(hk_tab, width=22, font=FONT)
-    prev_hk.insert(0, config.get("hotkey_cycle_prev", "f6"))
-    prev_hk.grid(row=4, column=1, padx=5, pady=4)
-
-    ttk.Label(hk_tab, text="Platform filter (comma-separated keys):").grid(
-        row=5, column=0, sticky="w", padx=(0, 8)
+    ctk.CTkLabel(hotkeys_tab, text="Platform filter (comma-separated platform keys)").grid(
+        row=len(hotkey_rows), column=0, sticky="w", padx=10, pady=6
     )
-    platform_filter_var = tk.StringVar(value=platform_filter_str)
-    ttk.Entry(hk_tab, textvariable=platform_filter_var, width=32, font=FONT).grid(
-        row=5, column=1, padx=5, pady=4, sticky="w"
+    ctk.CTkEntry(hotkeys_tab, textvariable=platform_filter_var, width=340).grid(
+        row=len(hotkey_rows), column=1, sticky="w", padx=10, pady=6
     )
 
-    ttk.Label(hk_tab, text="Example: pokerstars,ggpoker", style="Hint.TLabel").grid(
-        row=6, column=0, columnspan=2, sticky="w", pady=(4, 0)
-    )
+    ctk.CTkLabel(
+        hotkeys_tab,
+        text="Hotkey changes require app restart.",
+        text_color=("#4a4a4a", "#c5c5c5"),
+    ).grid(row=len(hotkey_rows) + 1, column=0, columnspan=2, sticky="w", padx=10, pady=(4, 0))
 
-    ttk.Label(hk_tab, text="Changes require restart", style="Hint.TLabel").grid(
-        row=7, column=0, columnspan=2, sticky="w", pady=(4, 0)
-    )
-
-    # =================================================================
-    # Tab 4: Appearance
-    # =================================================================
-    appear_tab = ttk.Frame(notebook, padding=SECTION_PAD)
-    notebook.add(appear_tab, text="Appearance")
+    # --- Appearance tab (cycling + focus guard) ---
+    appearance_tab.grid_columnconfigure(1, weight=1)
 
     cycling_cfg = config.get("cycling", {})
-    hl_color = cycling_cfg.get("highlight_color", [255, 165, 0])
-    color_var = list(hl_color)  # mutable copy
+    tracking_cfg = config.get("tracking", {})
 
-    color_preview = tk.Canvas(appear_tab, width=28, height=28, highlightthickness=1, highlightbackground="#999")
-    _set_preview_color(color_preview, color_var)
-    color_preview.grid(row=0, column=2, padx=(8, 0))
+    color_var = list(cycling_cfg.get("highlight_color", [255, 165, 0]))
+    thickness_var = tk.IntVar(value=cycling_cfg.get("border_thickness", 4))
+    cycle_scope_var = tk.StringVar(value=cycling_cfg.get("scope", "all"))
+    wrap_var = tk.BooleanVar(value=cycling_cfg.get("wrap", True))
+    skip_minimized_var = tk.BooleanVar(value=cycling_cfg.get("skip_minimized", False))
+    focus_mode_var = tk.StringVar(value=tracking_cfg.get("focus_guard_mode", "strict"))
+
+    allowlist_default = tracking_cfg.get("focus_allowlist", [])
+    if not isinstance(allowlist_default, list):
+        allowlist_default = []
+    focus_allowlist_var = tk.StringVar(value=",".join(allowlist_default))
+
+    ctk.CTkLabel(appearance_tab, text="Highlight color").grid(row=0, column=0, sticky="w", padx=10, pady=6)
+    color_preview = ctk.CTkFrame(appearance_tab, width=28, height=28, corner_radius=4)
+    color_preview.grid(row=0, column=1, sticky="w", padx=(10, 80), pady=6)
+
+    def _update_color_preview() -> None:
+        color_preview.configure(fg_color=f"#{color_var[0]:02x}{color_var[1]:02x}{color_var[2]:02x}")
 
     def _pick_color() -> None:
-        result = colorchooser.askcolor(
-            initialcolor=_rgb_tuple(color_var),
-            title="Highlight Color",
-            parent=root,
-        )
+        result = colorchooser.askcolor(initialcolor=(color_var[0], color_var[1], color_var[2]), parent=root)
         if result and result[0]:
-            color_var[:] = [int(c) for c in result[0]]
-            _set_preview_color(color_preview, color_var)
+            color_var[:] = [int(x) for x in result[0]]
+            _update_color_preview()
 
-    ttk.Label(appear_tab, text="Color:").grid(row=0, column=0, sticky="w", padx=(0, 8))
-    ttk.Button(appear_tab, text="Choose...", command=_pick_color).grid(row=0, column=1, padx=5, pady=4)
+    ctk.CTkButton(appearance_tab, text="Choose...", command=_pick_color, width=110).grid(
+        row=0, column=1, sticky="w", padx=48, pady=6
+    )
+    _update_color_preview()
 
-    ttk.Label(appear_tab, text="Thickness:").grid(row=1, column=0, sticky="w", padx=(0, 8))
-    thick_var = tk.IntVar(value=cycling_cfg.get("border_thickness", 4))
-    ttk.Spinbox(appear_tab, textvariable=thick_var, from_=1, to=20, width=6, font=FONT).grid(
-        row=1, column=1, padx=5, pady=4, sticky="w"
+    ctk.CTkLabel(appearance_tab, text="Border thickness").grid(row=1, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(appearance_tab, textvariable=thickness_var, width=120).grid(
+        row=1, column=1, sticky="w", padx=10, pady=6
     )
 
-    ttk.Label(appear_tab, text="Cycle scope:").grid(row=2, column=0, sticky="w", padx=(0, 8))
-    cycle_scope_var = tk.StringVar(value=cycling_cfg.get("scope", "all"))
-    ttk.Combobox(
-        appear_tab,
-        textvariable=cycle_scope_var,
+    ctk.CTkLabel(appearance_tab, text="Cycle scope").grid(row=2, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkComboBox(
+        appearance_tab,
         values=["all", "platform", "current_monitor"],
-        width=20,
-        state="readonly",
-    ).grid(row=2, column=1, padx=5, pady=4, sticky="w")
+        variable=cycle_scope_var,
+        width=200,
+    ).grid(row=2, column=1, sticky="w", padx=10, pady=6)
 
-    wrap_var = tk.BooleanVar(value=cycling_cfg.get("wrap", True))
-    ttk.Checkbutton(appear_tab, text="Wrap cycling at ends", variable=wrap_var).grid(
-        row=3, column=0, columnspan=2, sticky="w", pady=4
+    ctk.CTkCheckBox(appearance_tab, text="Wrap cycling at ends", variable=wrap_var).grid(
+        row=3, column=0, columnspan=2, sticky="w", padx=10, pady=6
+    )
+    ctk.CTkCheckBox(appearance_tab, text="Skip minimized tables", variable=skip_minimized_var).grid(
+        row=4, column=0, columnspan=2, sticky="w", padx=10, pady=6
     )
 
-    skip_min_var = tk.BooleanVar(value=cycling_cfg.get("skip_minimized", False))
-    ttk.Checkbutton(appear_tab, text="Skip minimized tables", variable=skip_min_var).grid(
-        row=4, column=0, columnspan=2, sticky="w", pady=4
-    )
-
-    ttk.Label(
-        appear_tab,
-        text="Scope 'platform' uses platform filter from Hotkeys tab.",
-        style="Hint.TLabel",
-    ).grid(row=5, column=0, columnspan=3, sticky="w", pady=(4, 0))
-
-    # Focus guard settings
-    tracking_cfg = config.get("tracking", {})
-    ttk.Label(appear_tab, text="Focus guard mode:").grid(row=6, column=0, sticky="w", padx=(0, 8))
-    focus_mode_var = tk.StringVar(value=tracking_cfg.get("focus_guard_mode", "strict"))
-    ttk.Combobox(
-        appear_tab,
-        textvariable=focus_mode_var,
+    ctk.CTkLabel(appearance_tab, text="Focus guard mode").grid(row=5, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkComboBox(
+        appearance_tab,
         values=["strict", "normal", "relaxed"],
-        width=20,
-        state="readonly",
-    ).grid(row=6, column=1, padx=5, pady=4, sticky="w")
+        variable=focus_mode_var,
+        width=200,
+    ).grid(row=5, column=1, sticky="w", padx=10, pady=6)
 
-    focus_allow_default = tracking_cfg.get("focus_allowlist", [])
-    if not isinstance(focus_allow_default, list):
-        focus_allow_default = []
-    focus_allow_var = tk.StringVar(value=",".join(focus_allow_default))
-    ttk.Label(appear_tab, text="Focus allowlist:").grid(row=7, column=0, sticky="w", padx=(0, 8))
-    ttk.Entry(appear_tab, textvariable=focus_allow_var, width=32, font=FONT).grid(
-        row=7, column=1, padx=5, pady=4, sticky="w"
+    ctk.CTkLabel(appearance_tab, text="Focus allowlist").grid(row=6, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(appearance_tab, textvariable=focus_allowlist_var, width=420).grid(
+        row=6, column=1, sticky="w", padx=10, pady=6
     )
-    ttk.Label(
-        appear_tab,
-        text="Use tokens like: title:auth, class:#32770, process:notepad.exe",
-        style="Hint.TLabel",
-        wraplength=420,
-    ).grid(row=8, column=0, columnspan=3, sticky="w", pady=(0, 4))
+    ctk.CTkLabel(
+        appearance_tab,
+        text="Tokens: title:<part>, class:<part>, process:<part>, or bare token.",
+        text_color=("#4a4a4a", "#c5c5c5"),
+    ).grid(row=7, column=0, columnspan=2, sticky="w", padx=10, pady=(0, 4))
 
-    # =================================================================
-    # Button bar (pinned at bottom, outside notebook)
-    # =================================================================
-    sep = ttk.Separator(root, orient="horizontal")
-    sep.grid(row=1, column=0, sticky="ew")
-
-    btn_frame = ttk.Frame(root, padding=(14, 10))
-    btn_frame.grid(row=2, column=0, sticky="ew")
+    # --- Footer buttons ---
+    footer = ctk.CTkFrame(shell, fg_color="transparent")
+    footer.grid(row=2, column=0, sticky="ew", padx=12, pady=(0, 12))
 
     def _save() -> None:
-        # Parse monitor indices from the hidden var
         try:
             indices = [int(x.strip()) for x in mon_indices_var.get().split(",") if x.strip()]
         except ValueError:
             messagebox.showerror("Error", "Invalid monitor selection.", parent=root)
             return
 
-        # Parse optional window size
-        w_str = ws_w_var.get().strip()
-        h_str = ws_h_var.get().strip()
-        if w_str and h_str:
+        ws_w = ws_w_var.get().strip()
+        ws_h = ws_h_var.get().strip()
+        if ws_w and ws_h:
             try:
-                win_size = {"width": int(w_str), "height": int(h_str)}
+                window_size_cfg = {"width": int(ws_w), "height": int(ws_h)}
             except ValueError:
                 messagebox.showerror("Error", "Window size must be integers.", parent=root)
                 return
         else:
-            win_size = None
+            window_size_cfg = None
 
-        # Build updated platforms dict preserving all detection rules
-        new_platforms = {}
+        new_platforms: dict[str, dict] = {}
         for pkey, pcfg in config.get("platforms", {}).items():
-            # Resolve monitor assignment
-            mon_label = platform_monitor_vars[pkey].get() if pkey in platform_monitor_vars else ""
-            mon_value = plat_mon_value_map.get(mon_label)  # None for "Auto"
-
+            label = platform_monitor_vars[pkey].get()
             new_platforms[pkey] = {
                 **pcfg,
-                "enabled": platform_vars[pkey].get() if pkey in platform_vars else pcfg.get("enabled", True),
-                "monitor": mon_value,
+                "enabled": platform_vars[pkey].get(),
+                "monitor": plat_mon_value_map.get(label),
             }
 
-        # Parse layout command platform filter
-        platform_filter = [
-            p.strip() for p in platform_filter_var.get().split(",") if p.strip()
-        ]
-        focus_allowlist = [
-            p.strip() for p in focus_allow_var.get().split(",") if p.strip()
-        ]
+        platform_filter = [p.strip() for p in platform_filter_var.get().split(",") if p.strip()]
+        focus_allowlist = [p.strip() for p in focus_allowlist_var.get().split(",") if p.strip()]
 
-        tile_all_hotkey = tile_all_hk.get().strip()
-        tile_active_hotkey = tile_active_hk.get().strip()
-        tile_platform_hotkey = tile_platform_hk.get().strip()
+        tile_all_hotkey = tile_all_var.get().strip()
+        try:
+            grid_padding = int(padding_var.get())
+            grid_gap = int(gap_var.get())
+            grid_cols = int(cols_var.get())
+            grid_rows = int(rows_var.get())
+            border_thickness = int(thickness_var.get())
+        except Exception:
+            messagebox.showerror("Error", "Numeric fields must contain valid integers.", parent=root)
+            return
 
         new_config = {
             **config,
-            # Keep legacy alias for compatibility
             "hotkey": tile_all_hotkey,
             "hotkey_tile_all": tile_all_hotkey,
-            "hotkey_tile_active_monitor": tile_active_hotkey,
-            "hotkey_tile_platform": tile_platform_hotkey,
-            "hotkey_cycle_next": next_hk.get().strip(),
-            "hotkey_cycle_prev": prev_hk.get().strip(),
+            "hotkey_tile_active_monitor": tile_active_var.get().strip(),
+            "hotkey_tile_platform": tile_platform_var.get().strip(),
+            "hotkey_minimize_all": minimize_all_var.get().strip(),
+            "hotkey_restore_all": restore_all_var.get().strip(),
+            "hotkey_maximize_active": maximize_active_var.get().strip(),
+            "hotkey_cycle_next": cycle_next_var.get().strip(),
+            "hotkey_cycle_prev": cycle_prev_var.get().strip(),
             "layout_commands": {
                 **config.get("layout_commands", {}),
                 "platform_filter": platform_filter,
@@ -580,22 +526,23 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
             "grid": {
                 **config.get("grid", {}),
                 "monitor_indices": indices,
-                "padding": padding_var.get(),
-                "gap": gap_var.get(),
-                "distribution": dist_var.get(),
+                "padding": grid_padding,
+                "gap": grid_gap,
+                "distribution": distribution_var.get(),
+                "resize_mode": resize_mode_var.get(),
                 "per_monitor": {
-                    "cols": cols_var.get(),
-                    "rows": rows_var.get(),
+                    "cols": grid_cols,
+                    "rows": grid_rows,
                 },
-                "window_size": win_size,
+                "window_size": window_size_cfg,
             },
             "cycling": {
                 **config.get("cycling", {}),
                 "highlight_color": list(color_var),
-                "border_thickness": thick_var.get(),
+                "border_thickness": border_thickness,
                 "scope": cycle_scope_var.get(),
-                "wrap": wrap_var.get(),
-                "skip_minimized": skip_min_var.get(),
+                "wrap": bool(wrap_var.get()),
+                "skip_minimized": bool(skip_minimized_var.get()),
             },
             "tracking": {
                 **config.get("tracking", {}),
@@ -605,7 +552,7 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
         }
 
         try:
-            prepared_config, _, _ = prepare_config(new_config)
+            prepared, _, _ = prepare_config(new_config)
         except ConfigValidationError as exc:
             messagebox.showerror(
                 "Invalid Configuration",
@@ -615,25 +562,14 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
             return
 
         with open(config_path, "w", encoding="utf-8") as f:
-            json.dump(prepared_config, f, indent=2, ensure_ascii=False)
+            json.dump(prepared, f, indent=2, ensure_ascii=False)
             f.write("\n")
 
-        on_config_saved(prepared_config)
+        on_config_saved(prepared)
         root.destroy()
 
-    ttk.Button(btn_frame, text="Save", command=_save, style="Save.TButton").pack(side="right", padx=(8, 0))
-    ttk.Button(btn_frame, text="Cancel", command=root.destroy).pack(side="right")
+    ctk.CTkButton(footer, text="Cancel", command=root.destroy, width=120).pack(side="right", padx=(8, 0))
+    ctk.CTkButton(footer, text="Save", command=_save, width=120).pack(side="right")
 
-    # Initial preview draw after window is mapped
-    root.after(100, _update_preview)
-
+    root.after(120, _update_preview)
     root.mainloop()
-
-
-def _rgb_tuple(color: list[int]) -> tuple[int, int, int]:
-    return (color[0], color[1], color[2])
-
-
-def _set_preview_color(canvas: object, color: list[int]) -> None:
-    hex_color = f"#{color[0]:02x}{color[1]:02x}{color[2]:02x}"
-    canvas.configure(bg=hex_color)  # type: ignore[union-attr]

@@ -9,6 +9,9 @@
 - `hotkey_tile_all`: tile all detected tables
 - `hotkey_tile_active_monitor`: tile only tables on the active monitor
 - `hotkey_tile_platform`: tile only tables that match `layout_commands.platform_filter`
+- `hotkey_minimize_all`: minimize all detected tables
+- `hotkey_restore_all`: restore all detected tables
+- `hotkey_maximize_active`: maximize foreground table if it is a detected poker table
 - `hotkey_cycle_next`: cycle forward hotkey
 - `hotkey_cycle_prev`: cycle backward hotkey
 - `layout_commands`: command-mode settings
@@ -36,7 +39,10 @@ Example:
 ```json
 "hotkey_tile_all": "ctrl+shift+t",
 "hotkey_tile_active_monitor": "ctrl+shift+a",
-"hotkey_tile_platform": "ctrl+shift+p"
+"hotkey_tile_platform": "ctrl+shift+p",
+"hotkey_minimize_all": "ctrl+shift+m",
+"hotkey_restore_all": "ctrl+shift+r",
+"hotkey_maximize_active": "ctrl+shift+x"
 ```
 
 `hotkey` is still read/written for backward compatibility and mirrors `hotkey_tile_all`.
@@ -92,6 +98,7 @@ Monitor indices come from `monitor_info.get_monitors()`, sorted left-to-right.
   "gap": 0,
   "monitor_indices": [0],
   "distribution": "fill_first",
+  "resize_mode": "resize_fill",
   "per_monitor": {
     "cols": 2,
     "rows": 2
@@ -104,6 +111,10 @@ Monitor indices come from `monitor_info.get_monitors()`, sorted left-to-right.
 - `gap`: spacing between grid cells
 - `monitor_indices`: active monitors for non-overridden windows
 - `distribution`: choose `balanced` (round-robin) or `fill_first` (pack monitor-by-monitor)
+- `resize_mode`:
+- `resize_fill`: fill each grid cell (legacy behavior)
+- `move_only`: keep each window size and only move it to the cell anchor (clamped to monitor bounds)
+- `ratio_fit`: resize to fit the cell while preserving the current window aspect ratio
 - `per_monitor.cols` / `per_monitor.rows`: both > 0 means fixed grid; if one is 0/missing the other dimension is auto-calculated; both 0/missing means full auto
 - `window_size`: use `null` to fill grid cell size, or `{ "width": int, "height": int }` for fixed placement size
 

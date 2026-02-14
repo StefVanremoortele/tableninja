@@ -35,3 +35,11 @@
 - GOV-01: Aligned repository structure with constitution by moving all TODO checklist files from `tasks/` into `specs/`.
 - GOV-02: Updated all `Task Checklist:` references in plan files to point to `specs/<NNN-...-tasks.md>`.
 - GOV-03: Re-validated full test suite after governance path updates to ensure no behavior regressions.
+- WINSTATE-01: Added global window-state commands (`minimize_all_tables`, `restore_all_tables`, `maximize_active_table`) and wired new default hotkeys (`ctrl+shift+m/r/x`).
+- WINSTATE-02: Added tray menu actions for Minimize All, Restore All, and Maximize Active Table.
+- WINSTATE-03: Added config schema v3 defaults, migration, and validation for new hotkeys plus `grid.resize_mode`.
+- TILEMODE-01: Added tiler resize modes `resize_fill`, `move_only`, and `ratio_fit` with monitor-bound clamping for move-only behavior.
+- TILEMODE-02: Added unit tests for resize modes and window-state command handlers.
+- CTKUI-01: Replaced the settings dialog implementation with CustomTkinter and preserved existing settings flows.
+- CTKUI-02: Added new settings controls for state hotkeys and `grid.resize_mode`.
+- CTKUI-03: Updated README and configuration/development docs for new commands, tiling modes, and CustomTkinter dependency.

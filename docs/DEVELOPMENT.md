@@ -11,10 +11,11 @@ python main.py
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+pip install customtkinter
 python --version
 ```
 
-No external dependencies are currently required.
+Required dependency: `customtkinter`.
 
 ## Manual Smoke Checklist
 
@@ -34,6 +35,13 @@ Detection-rule-only run:
 
 ```powershell
 python -m unittest tests/test_004_detection_rule_harness.py -v
+```
+
+Focused new-feature runs:
+
+```powershell
+python -m unittest tests/test_007_window_state_commands.py -v
+python -m unittest tests/test_tiler_resize_modes.py -v
 ```
 
 ## Updating Detection Tests For New Platforms
