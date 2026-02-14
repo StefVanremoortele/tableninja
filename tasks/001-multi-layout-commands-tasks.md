@@ -2,8 +2,8 @@
 
 Feature Tag: MLCMD
 
-- [ ] MLCMD-01 Add command hotkeys and defaults to config model
-- [ ] MLCMD-02 Implement runtime tile command dispatcher
-- [ ] MLCMD-03 Add active-monitor and platform filters to tiling flow
-- [ ] MLCMD-04 Add tray/settings controls for each command
-- [ ] MLCMD-05 Add tests for command behavior and backward compatibility
+- [x] MLCMD-01 Add command hotkeys and defaults to config model
+- [x] MLCMD-02 Implement runtime tile command dispatcher
+- [x] MLCMD-03 Add active-monitor and platform filters to tiling flow
+- [x] MLCMD-04 Add tray/settings controls for each command
+- [x] MLCMD-05 Add tests for command behavior and backward compatibility

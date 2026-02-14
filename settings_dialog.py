@@ -62,6 +62,7 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
     import tkinter as tk
     from tkinter import ttk, colorchooser, messagebox
     from monitor_info import get_monitors
+    from config_manager import prepare_config, ConfigValidationError
 
     with open(config_path, "r", encoding="utf-8") as f:
         config = json.load(f)
@@ -71,7 +72,7 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
 
     root = tk.Tk()
     root.title("TableNinja Settings")
-    root.geometry("560x560")
+    root.geometry("620x620")
     root.minsize(500, 420)
     root.resizable(True, True)
 
@@ -371,23 +372,55 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
     hk_tab = ttk.Frame(notebook, padding=SECTION_PAD)
     notebook.add(hk_tab, text="Hotkeys")
 
-    ttk.Label(hk_tab, text="Tile:").grid(row=0, column=0, sticky="w", padx=(0, 8))
-    tile_hk = ttk.Entry(hk_tab, width=22, font=FONT)
-    tile_hk.insert(0, config.get("hotkey", "ctrl+shift+t"))
-    tile_hk.grid(row=0, column=1, padx=5, pady=4)
+    layout_commands_cfg = config.get("layout_commands", {})
+    platform_filter_default = layout_commands_cfg.get("platform_filter", [])
+    if not isinstance(platform_filter_default, list):
+        platform_filter_default = []
+    platform_filter_str = ",".join(str(p) for p in platform_filter_default)
 
-    ttk.Label(hk_tab, text="Cycle next:").grid(row=1, column=0, sticky="w", padx=(0, 8))
+    tile_all_default = config.get("hotkey_tile_all", config.get("hotkey", "ctrl+shift+t"))
+    tile_active_default = config.get("hotkey_tile_active_monitor", "ctrl+shift+a")
+    tile_platform_default = config.get("hotkey_tile_platform", "ctrl+shift+p")
+
+    ttk.Label(hk_tab, text="Tile all:").grid(row=0, column=0, sticky="w", padx=(0, 8))
+    tile_all_hk = ttk.Entry(hk_tab, width=24, font=FONT)
+    tile_all_hk.insert(0, tile_all_default)
+    tile_all_hk.grid(row=0, column=1, padx=5, pady=4)
+
+    ttk.Label(hk_tab, text="Tile active monitor:").grid(row=1, column=0, sticky="w", padx=(0, 8))
+    tile_active_hk = ttk.Entry(hk_tab, width=24, font=FONT)
+    tile_active_hk.insert(0, tile_active_default)
+    tile_active_hk.grid(row=1, column=1, padx=5, pady=4)
+
+    ttk.Label(hk_tab, text="Tile platform filter:").grid(row=2, column=0, sticky="w", padx=(0, 8))
+    tile_platform_hk = ttk.Entry(hk_tab, width=24, font=FONT)
+    tile_platform_hk.insert(0, tile_platform_default)
+    tile_platform_hk.grid(row=2, column=1, padx=5, pady=4)
+
+    ttk.Label(hk_tab, text="Cycle next:").grid(row=3, column=0, sticky="w", padx=(0, 8))
     next_hk = ttk.Entry(hk_tab, width=22, font=FONT)
     next_hk.insert(0, config.get("hotkey_cycle_next", "f5"))
-    next_hk.grid(row=1, column=1, padx=5, pady=4)
+    next_hk.grid(row=3, column=1, padx=5, pady=4)
 
-    ttk.Label(hk_tab, text="Cycle prev:").grid(row=2, column=0, sticky="w", padx=(0, 8))
+    ttk.Label(hk_tab, text="Cycle prev:").grid(row=4, column=0, sticky="w", padx=(0, 8))
     prev_hk = ttk.Entry(hk_tab, width=22, font=FONT)
     prev_hk.insert(0, config.get("hotkey_cycle_prev", "f6"))
-    prev_hk.grid(row=2, column=1, padx=5, pady=4)
+    prev_hk.grid(row=4, column=1, padx=5, pady=4)
+
+    ttk.Label(hk_tab, text="Platform filter (comma-separated keys):").grid(
+        row=5, column=0, sticky="w", padx=(0, 8)
+    )
+    platform_filter_var = tk.StringVar(value=platform_filter_str)
+    ttk.Entry(hk_tab, textvariable=platform_filter_var, width=32, font=FONT).grid(
+        row=5, column=1, padx=5, pady=4, sticky="w"
+    )
+
+    ttk.Label(hk_tab, text="Example: pokerstars,ggpoker", style="Hint.TLabel").grid(
+        row=6, column=0, columnspan=2, sticky="w", pady=(4, 0)
+    )
 
     ttk.Label(hk_tab, text="Changes require restart", style="Hint.TLabel").grid(
-        row=3, column=0, columnspan=2, sticky="w", pady=(4, 0)
+        row=7, column=0, columnspan=2, sticky="w", pady=(4, 0)
     )
 
     # =================================================================
@@ -465,11 +498,28 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
                 "monitor": mon_value,
             }
 
+        # Parse layout command platform filter
+        platform_filter = [
+            p.strip() for p in platform_filter_var.get().split(",") if p.strip()
+        ]
+
+        tile_all_hotkey = tile_all_hk.get().strip()
+        tile_active_hotkey = tile_active_hk.get().strip()
+        tile_platform_hotkey = tile_platform_hk.get().strip()
+
         new_config = {
             **config,
-            "hotkey": tile_hk.get().strip(),
+            # Keep legacy alias for compatibility
+            "hotkey": tile_all_hotkey,
+            "hotkey_tile_all": tile_all_hotkey,
+            "hotkey_tile_active_monitor": tile_active_hotkey,
+            "hotkey_tile_platform": tile_platform_hotkey,
             "hotkey_cycle_next": next_hk.get().strip(),
             "hotkey_cycle_prev": prev_hk.get().strip(),
+            "layout_commands": {
+                **config.get("layout_commands", {}),
+                "platform_filter": platform_filter,
+            },
             "platforms": new_platforms,
             "grid": {
                 **config.get("grid", {}),
@@ -490,11 +540,21 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
             },
         }
 
+        try:
+            prepared_config, _, _ = prepare_config(new_config)
+        except ConfigValidationError as exc:
+            messagebox.showerror(
+                "Invalid Configuration",
+                "Please fix the following issues:\n\n- " + "\n- ".join(exc.errors),
+                parent=root,
+            )
+            return
+
         with open(config_path, "w", encoding="utf-8") as f:
-            json.dump(new_config, f, indent=2, ensure_ascii=False)
+            json.dump(prepared_config, f, indent=2, ensure_ascii=False)
             f.write("\n")
 
-        on_config_saved(new_config)
+        on_config_saved(prepared_config)
         root.destroy()
 
     ttk.Button(btn_frame, text="Save", command=_save, style="Save.TButton").pack(side="right", padx=(8, 0))

@@ -1,22 +1,28 @@
 from __future__ import annotations
 
 import ctypes
-import json
+import logging
 import os
 import sys
 import time
+from ctypes import wintypes
 from datetime import datetime
 
 from window_finder import find_poker_tables
-from monitor_info import get_monitors
+from monitor_info import get_monitors, MonitorWorkArea
 from tiler import compute_placements, apply_placements
 from hotkey_loop import HotkeyListener
 from window_cycler import WindowCycler
 from active_tracker import ActiveWindowTracker
 from system_tray import SystemTray
 from settings_dialog import open_settings_dialog
+from win32_types import user32
+from config_manager import ConfigValidationError, load_config_file, save_config_file
+from diagnostics import export_diagnostics
+from logging_setup import configure_logging, log_event, sanitize_window_title
 
 CONFIG_FILE = "config.json"
+logger = logging.getLogger("tableninja.main")
 
 
 def _set_dpi_aware() -> None:
@@ -39,11 +45,75 @@ def load_config() -> dict:
     if not os.path.exists(path):
         print(f"ERROR: Config file not found: {path}")
         sys.exit(1)
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+
+    try:
+        config, changed, migration_notes = load_config_file(path)
+    except ConfigValidationError as exc:
+        print("ERROR: Invalid config.json")
+        for err in exc.errors:
+            print(f"  - {err}")
+        sys.exit(1)
+
+    for note in migration_notes:
+        print(f"INFO: {note}")
+
+    if changed:
+        save_config_file(path, config)
+        print("INFO: Saved normalized config.json")
+
+    return config
 
 
-def tile_tables(config_holder: list[dict], cycler: WindowCycler) -> None:
+def _resolve_tile_hotkeys(config: dict) -> dict[str, str]:
+    """Return hotkey strings with backward-compatible defaults."""
+    tile_all = config.get("hotkey_tile_all", config.get("hotkey", "ctrl+shift+t"))
+    return {
+        "tile_all": tile_all,
+        "tile_active_monitor": config.get("hotkey_tile_active_monitor", "ctrl+shift+a"),
+        "tile_platform": config.get("hotkey_tile_platform", "ctrl+shift+p"),
+    }
+
+
+def _resolve_platform_filter(config: dict, platforms: dict) -> list[str]:
+    """Resolve platform filter from config; defaults to all configured platforms."""
+    raw_filter = config.get("layout_commands", {}).get("platform_filter", [])
+    if isinstance(raw_filter, list):
+        normalized = [str(p).strip() for p in raw_filter if str(p).strip()]
+    else:
+        normalized = []
+
+    valid = [p for p in normalized if p in platforms]
+    if valid:
+        return valid
+    return list(platforms.keys())
+
+
+def _monitor_index_for_point(
+    x: int, y: int, monitors: list[MonitorWorkArea]
+) -> int | None:
+    for idx, monitor in enumerate(monitors):
+        if monitor.x <= x < monitor.right and monitor.y <= y < monitor.bottom:
+            return idx
+    return None
+
+
+def _monitor_index_for_hwnd(hwnd: int, monitors: list[MonitorWorkArea]) -> int | None:
+    if not hwnd:
+        return None
+    rect = wintypes.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        return None
+    center_x = (rect.left + rect.right) // 2
+    center_y = (rect.top + rect.bottom) // 2
+    return _monitor_index_for_point(center_x, center_y, monitors)
+
+
+def _get_active_monitor_index(monitors: list[MonitorWorkArea]) -> int | None:
+    fg_hwnd = user32.GetForegroundWindow()
+    return _monitor_index_for_hwnd(fg_hwnd, monitors)
+
+
+def tile_tables(config_holder: list[dict], cycler: WindowCycler, mode: str = "all") -> None:
     """Find poker tables, compute layout, move windows."""
     config = config_holder[0]
     ts = datetime.now().strftime("%H:%M:%S")
@@ -51,24 +121,73 @@ def tile_tables(config_holder: list[dict], cycler: WindowCycler) -> None:
     # Dismiss any active cycling state
     cycler.dismiss()
 
-    tables = find_poker_tables(config["platforms"])
+    platforms = config["platforms"]
+    tables = find_poker_tables(platforms)
 
     if not tables:
         print(f"  [{ts}] No poker tables found.")
+        log_event(logger, logging.INFO, "tile.no_tables", mode=mode)
         return
 
     monitors = get_monitors()
     if not monitors:
         print(f"  [{ts}] No monitors detected.")
+        log_event(logger, logging.WARNING, "tile.no_monitors", mode=mode)
         return
 
-    print(f"  [{ts}] Found {len(tables)} table(s) across {len(monitors)} monitor(s):")
+    grid_config = dict(config.get("grid", {}))
+    mode_label = mode
+
+    if mode == "platform":
+        platform_filter = _resolve_platform_filter(config, platforms)
+        tables = [t for t in tables if t.platform in platform_filter]
+        mode_label = f"platform ({', '.join(platform_filter)})"
+        log_event(logger, logging.INFO, "tile.platform_filter", filter=platform_filter)
+    elif mode == "active_monitor":
+        active_monitor = _get_active_monitor_index(monitors)
+        if active_monitor is None:
+            print(f"  [{ts}] Could not determine active monitor.")
+            log_event(logger, logging.WARNING, "tile.active_monitor_not_found")
+            return
+        tables = [t for t in tables if _monitor_index_for_hwnd(t.hwnd, monitors) == active_monitor]
+        grid_config["monitor_indices"] = [active_monitor]
+        mode_label = f"active_monitor (monitor {active_monitor})"
+        log_event(logger, logging.INFO, "tile.active_monitor", monitor_index=active_monitor)
+
+    if not tables:
+        print(f"  [{ts}] No poker tables found for mode '{mode_label}'.")
+        log_event(logger, logging.INFO, "tile.no_tables_for_mode", mode=mode_label)
+        return
+
+    print(f"  [{ts}] Found {len(tables)} table(s) across {len(monitors)} monitor(s) for mode '{mode_label}':")
+    log_event(
+        logger,
+        logging.INFO,
+        "tile.tables_found",
+        mode=mode_label,
+        table_count=len(tables),
+        monitor_count=len(monitors),
+    )
     for t in tables:
         print(f"         - [{t.platform}] {t.title}")
+        log_event(
+            logger,
+            logging.DEBUG,
+            "tile.table",
+            platform=t.platform,
+            title=sanitize_window_title(t.title),
+        )
 
-    placements = compute_placements(tables, monitors, config.get("grid", {}), platforms=config.get("platforms"))
+    placements = compute_placements(tables, monitors, grid_config, platforms=platforms)
     apply_placements(placements)
     print(f"  [{ts}] Tiled {len(placements)} window(s).")
+    log_event(
+        logger,
+        logging.INFO,
+        "tile.applied",
+        mode=mode_label,
+        placements=len(placements),
+    )
 
     # Store tile order so cycling follows visual grid order
     cycler.set_tile_order([p.hwnd for p in placements])
@@ -77,6 +196,8 @@ def tile_tables(config_holder: list[dict], cycler: WindowCycler) -> None:
 def main() -> None:
     _set_dpi_aware()
     config = load_config()
+    configure_logging(config, os.path.dirname(os.path.abspath(__file__)))
+    log_event(logger, logging.INFO, "app.start")
     config_holder: list[dict] = [config]
 
     print("=" * 55)
@@ -86,6 +207,7 @@ def main() -> None:
 
     monitors = get_monitors()
     print(f"Monitors detected: {len(monitors)}")
+    log_event(logger, logging.INFO, "app.monitors_detected", monitor_count=len(monitors))
     for i, m in enumerate(monitors):
         tag = " [primary]" if m.is_primary else ""
         print(f"  Monitor {i}: {m.width}x{m.height} at ({m.x},{m.y}){tag}")
@@ -106,19 +228,25 @@ def main() -> None:
     cycler = WindowCycler(config["platforms"], cycling_config, tracker=tracker)
 
     # Build hotkey map
-    hotkey_tile = config.get("hotkey", "ctrl+shift+t")
+    tile_hotkeys = _resolve_tile_hotkeys(config)
+    hotkey_tile_all = tile_hotkeys["tile_all"]
+    hotkey_tile_active = tile_hotkeys["tile_active_monitor"]
+    hotkey_tile_platform = tile_hotkeys["tile_platform"]
     hotkey_next = config.get("hotkey_cycle_next", "f5")
     hotkey_prev = config.get("hotkey_cycle_prev", "f6")
 
     hotkeys = {
-        1: (hotkey_tile, lambda: tile_tables(config_holder, cycler)),
-        2: (hotkey_next, cycler.cycle_next),
-        3: (hotkey_prev, cycler.cycle_prev),
+        1: (hotkey_tile_all, lambda: tile_tables(config_holder, cycler, mode="all")),
+        2: (hotkey_tile_active, lambda: tile_tables(config_holder, cycler, mode="active_monitor")),
+        3: (hotkey_tile_platform, lambda: tile_tables(config_holder, cycler, mode="platform")),
+        4: (hotkey_next, cycler.cycle_next),
+        5: (hotkey_prev, cycler.cycle_prev),
     }
 
     # Settings save callback
     def _on_config_saved(new_config: dict) -> None:
         config_holder[0] = new_config
+        configure_logging(new_config, os.path.dirname(os.path.abspath(__file__)))
         # Update platform filters live
         cycler.update_platforms(new_config["platforms"])
         if tracker:
@@ -132,6 +260,7 @@ def main() -> None:
         ts = datetime.now().strftime("%H:%M:%S")
         print(f"  [{ts}] Settings saved. Grid/highlight changes applied.")
         print(f"         Hotkey changes require restart.")
+        log_event(logger, logging.INFO, "app.settings_saved")
 
     # System tray
     listener_ref: list[HotkeyListener] = []
@@ -140,9 +269,21 @@ def main() -> None:
         if listener_ref:
             listener_ref[0].stop()
 
+    def _on_export_diagnostics() -> None:
+        try:
+            path = export_diagnostics(config_holder[0], _config_path())
+            print(f"Diagnostics exported: {path}")
+            log_event(logger, logging.INFO, "diagnostics.exported", path=str(path))
+        except Exception as exc:
+            print(f"ERROR: Failed to export diagnostics: {exc}")
+            log_event(logger, logging.ERROR, "diagnostics.export_failed", error=str(exc))
+
     tray = SystemTray(
         on_settings=lambda: open_settings_dialog(_config_path(), _on_config_saved),
-        on_tile=lambda: tile_tables(config_holder, cycler),
+        on_tile_all=lambda: tile_tables(config_holder, cycler, mode="all"),
+        on_tile_active_monitor=lambda: tile_tables(config_holder, cycler, mode="active_monitor"),
+        on_tile_platform=lambda: tile_tables(config_holder, cycler, mode="platform"),
+        on_export_diagnostics=_on_export_diagnostics,
         on_exit=_on_exit,
     )
 
@@ -153,11 +294,13 @@ def main() -> None:
     on_thread_ready.append(tray.setup_on_thread)
 
     print(f"Hotkeys:")
-    print(f"  Tile:       {hotkey_tile}")
-    print(f"  Cycle next: {hotkey_next}")
-    print(f"  Cycle prev: {hotkey_prev}")
+    print(f"  Tile all:            {hotkey_tile_all}")
+    print(f"  Tile active monitor: {hotkey_tile_active}")
+    print(f"  Tile platform:       {hotkey_tile_platform}")
+    print(f"  Cycle next:          {hotkey_next}")
+    print(f"  Cycle prev:          {hotkey_prev}")
     print()
-    print("Press the hotkey to tile detected poker tables.")
+    print("Press a tile hotkey to tile detected poker tables by mode.")
     print("Press F5/F6 to cycle through tables.")
     print("Right-click tray icon for settings/exit.")
     print("Press Ctrl+C to quit.")
@@ -166,12 +309,14 @@ def main() -> None:
     listener = HotkeyListener(hotkeys, on_thread_ready=on_thread_ready)
     listener_ref.append(listener)
     listener.start()
+    log_event(logger, logging.INFO, "app.hotkeys_started")
 
     try:
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
         print("\nShutting down.")
+        log_event(logger, logging.INFO, "app.shutdown")
         cycler.dismiss()
         if tracker:
             tracker.hide()

@@ -1,16 +1,23 @@
 ﻿# Configuration Reference
 
-`config.json` controls hotkeys, window detection, tiling, cycling visuals, and tracking behavior.
+`config.json` controls hotkeys, command modes, window detection, tiling, cycling visuals, tracking behavior, logging, and diagnostics.
 
 ## Root Keys
 
-- `hotkey`: global hotkey to tile all detected tables
+- `config_version`: schema version used by migrations
+- `hotkey`: legacy alias for `hotkey_tile_all`
+- `hotkey_tile_all`: tile all detected tables
+- `hotkey_tile_active_monitor`: tile only tables on the active monitor
+- `hotkey_tile_platform`: tile only tables that match `layout_commands.platform_filter`
 - `hotkey_cycle_next`: cycle forward hotkey
 - `hotkey_cycle_prev`: cycle backward hotkey
+- `layout_commands`: command-mode settings
 - `platforms`: platform detection and routing config
 - `grid`: layout and monitor distribution settings
 - `cycling`: highlight style settings
 - `tracking`: active window tracking settings
+- `logging`: file logging settings
+- `diagnostics`: diagnostics export settings
 
 ## Hotkeys
 
@@ -27,8 +34,23 @@ Supported keys:
 Example:
 
 ```json
-"hotkey": "ctrl+shift+t"
+"hotkey_tile_all": "ctrl+shift+t",
+"hotkey_tile_active_monitor": "ctrl+shift+a",
+"hotkey_tile_platform": "ctrl+shift+p"
 ```
+
+`hotkey` is still read/written for backward compatibility and mirrors `hotkey_tile_all`.
+
+## Layout Commands
+
+```json
+"layout_commands": {
+  "platform_filter": ["pokerstars"]
+}
+```
+
+- `platform_filter`: list of platform keys used by `hotkey_tile_platform` and tray platform tile action
+- If empty or invalid, runtime falls back to all configured platforms
 
 ## Platforms
 
@@ -109,6 +131,42 @@ Monitor indices come from `monitor_info.get_monitors()`, sorted left-to-right.
 
 - `true`: installs active-window hooks and manages overlay/focus lock
 - `false`: disables tracking and overlay behavior tied to hook events
+
+## Logging
+
+```json
+"logging": {
+  "enabled": true,
+  "directory": "logs",
+  "level": "INFO",
+  "max_file_bytes": 1048576,
+  "backup_count": 5,
+  "redact_window_titles": false
+}
+```
+
+- `enabled`: toggles structured logging
+- `directory`: relative log directory
+- `level`: standard Python logging level (`DEBUG`, `INFO`, etc.)
+- `max_file_bytes`: rotating file max size
+- `backup_count`: number of rotated files to keep
+- `redact_window_titles`: redacts window titles in logs/diagnostics exports
+
+## Diagnostics
+
+```json
+"diagnostics": {
+  "directory": "diagnostics",
+  "include_config": true,
+  "max_logs": 5,
+  "max_total_bytes": 10485760
+}
+```
+
+- `directory`: relative export directory
+- `include_config`: include config snapshot in diagnostics zip
+- `max_logs`: maximum recent log files to include
+- `max_total_bytes`: max combined bytes for included config/log payloads
 
 ## Validation Tips
 

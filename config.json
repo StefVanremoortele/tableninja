@@ -1,7 +1,30 @@
 {
+  "config_version": 2,
   "hotkey": "ctrl+shift+t",
+  "hotkey_tile_all": "ctrl+shift+t",
+  "hotkey_tile_active_monitor": "ctrl+shift+a",
+  "hotkey_tile_platform": "ctrl+shift+p",
   "hotkey_cycle_next": "f5",
   "hotkey_cycle_prev": "f6",
+  "layout_commands": {
+    "platform_filter": [
+      "pokerstars"
+    ]
+  },
+  "logging": {
+    "enabled": true,
+    "directory": "logs",
+    "level": "INFO",
+    "max_file_bytes": 1048576,
+    "backup_count": 5,
+    "redact_window_titles": false
+  },
+  "diagnostics": {
+    "directory": "diagnostics",
+    "include_config": true,
+    "max_logs": 5,
+    "max_total_bytes": 10485760
+  },
   "platforms": {
     "pokerstars": {
       "enabled": true,

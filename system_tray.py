@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 from ctypes import wintypes
 from typing import Callable
 
@@ -28,13 +29,18 @@ from win32_types import (
     CS_HREDRAW,
     CS_VREDRAW,
 )
+from logging_setup import log_event
 
 _TRAY_CLASS_NAME = "TableNinjaTrayWnd"
 _TRAY_CALLBACK_MSG = WM_APP + 1
 
 _CMD_SETTINGS = 1
-_CMD_TILE = 2
-_CMD_EXIT = 3
+_CMD_TILE_ALL = 2
+_CMD_TILE_ACTIVE = 3
+_CMD_TILE_PLATFORM = 4
+_CMD_EXPORT_DIAGNOSTICS = 5
+_CMD_EXIT = 6
+logger = logging.getLogger("tableninja.tray")
 
 
 class SystemTray:
@@ -43,11 +49,17 @@ class SystemTray:
     def __init__(
         self,
         on_settings: Callable[[], None],
-        on_tile: Callable[[], None],
+        on_tile_all: Callable[[], None],
+        on_tile_active_monitor: Callable[[], None],
+        on_tile_platform: Callable[[], None],
+        on_export_diagnostics: Callable[[], None] | None,
         on_exit: Callable[[], None],
     ) -> None:
         self._on_settings = on_settings
-        self._on_tile = on_tile
+        self._on_tile_all = on_tile_all
+        self._on_tile_active_monitor = on_tile_active_monitor
+        self._on_tile_platform = on_tile_platform
+        self._on_export_diagnostics = on_export_diagnostics
         self._on_exit = on_exit
         self._hwnd: int = 0
         self._nid: NOTIFYICONDATAW | None = None
@@ -81,7 +93,7 @@ class SystemTray:
             err = ctypes.get_last_error()
             # Class may already be registered from a previous run
             if err != 1410:  # ERROR_CLASS_ALREADY_EXISTS
-                print(f"WARNING: RegisterClassExW for tray failed (error {err})")
+                log_event(logger, logging.WARNING, "tray.register_class_failed", error=err)
                 return None
 
         self._hwnd = user32.CreateWindowExW(
@@ -94,7 +106,12 @@ class SystemTray:
         )
 
         if not self._hwnd:
-            print(f"WARNING: CreateWindowExW for tray failed (error {ctypes.get_last_error()})")
+            log_event(
+                logger,
+                logging.WARNING,
+                "tray.create_window_failed",
+                error=ctypes.get_last_error(),
+            )
             return None
 
         # Add tray icon
@@ -111,9 +128,14 @@ class SystemTray:
         self._nid = nid
 
         if not shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)):
-            print(f"WARNING: Shell_NotifyIconW NIM_ADD failed (error {ctypes.get_last_error()})")
+            log_event(
+                logger,
+                logging.WARNING,
+                "tray.icon_add_failed",
+                error=ctypes.get_last_error(),
+            )
 
-        print("System tray icon added.")
+        log_event(logger, logging.INFO, "tray.icon_added")
         return self._cleanup
 
     def _cleanup(self) -> None:
@@ -139,7 +161,11 @@ class SystemTray:
 
         menu = user32.CreatePopupMenu()
         user32.AppendMenuW(menu, MF_STRING, _CMD_SETTINGS, "Settings...")
-        user32.AppendMenuW(menu, MF_STRING, _CMD_TILE, "Tile Now")
+        user32.AppendMenuW(menu, MF_STRING, _CMD_TILE_ALL, "Tile All")
+        user32.AppendMenuW(menu, MF_STRING, _CMD_TILE_ACTIVE, "Tile Active Monitor")
+        user32.AppendMenuW(menu, MF_STRING, _CMD_TILE_PLATFORM, "Tile Platform Filter")
+        if self._on_export_diagnostics:
+            user32.AppendMenuW(menu, MF_STRING, _CMD_EXPORT_DIAGNOSTICS, "Export Diagnostics")
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         user32.AppendMenuW(menu, MF_STRING, _CMD_EXIT, "Exit")
 
@@ -154,7 +180,13 @@ class SystemTray:
 
         if cmd == _CMD_SETTINGS:
             self._on_settings()
-        elif cmd == _CMD_TILE:
-            self._on_tile()
+        elif cmd == _CMD_TILE_ALL:
+            self._on_tile_all()
+        elif cmd == _CMD_TILE_ACTIVE:
+            self._on_tile_active_monitor()
+        elif cmd == _CMD_TILE_PLATFORM:
+            self._on_tile_platform()
+        elif cmd == _CMD_EXPORT_DIAGNOSTICS and self._on_export_diagnostics:
+            self._on_export_diagnostics()
         elif cmd == _CMD_EXIT:
             self._on_exit()

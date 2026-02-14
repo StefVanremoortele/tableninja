@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 import threading
 from typing import Callable
 
@@ -14,6 +15,7 @@ from win32_types import (
     WM_HOTKEY,
     WM_QUIT,
 )
+from logging_setup import log_event
 
 _MOD_MAP = {
     "ctrl": MOD_CONTROL,
@@ -28,6 +30,7 @@ _VK_MAP = {
     "f5": 0x74, "f6": 0x75, "f7": 0x76, "f8": 0x77,
     "f9": 0x78, "f10": 0x79, "f11": 0x7A, "f12": 0x7B,
 }
+logger = logging.getLogger("tableninja.hotkeys")
 
 
 def parse_hotkey_string(hotkey_str: str) -> tuple[int, int]:
@@ -86,14 +89,24 @@ class HotkeyListener:
             modifiers, vk = parse_hotkey_string(hk_str)
             if not user32.RegisterHotKey(None, hk_id, modifiers, vk):
                 err = ctypes.get_last_error()
-                print(
-                    f"ERROR: Failed to register hotkey '{hk_str}' "
-                    f"(error {err}). It may be in use by another application."
+                log_event(
+                    logger,
+                    logging.ERROR,
+                    "hotkey.register_failed",
+                    hotkey=hk_str,
+                    hotkey_id=hk_id,
+                    error=err,
                 )
                 continue
             registered_ids.append(hk_id)
             callbacks[hk_id] = callback
-            print(f"Hotkey registered: {hk_str}")
+            log_event(
+                logger,
+                logging.INFO,
+                "hotkey.registered",
+                hotkey=hk_str,
+                hotkey_id=hk_id,
+            )
 
         # Run on_thread_ready hooks and collect cleanups
         cleanups: list[Callable] = []
@@ -105,6 +118,12 @@ class HotkeyListener:
         msg = MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == WM_HOTKEY and msg.wParam in callbacks:
+                log_event(
+                    logger,
+                    logging.DEBUG,
+                    "hotkey.triggered",
+                    hotkey_id=int(msg.wParam),
+                )
                 callbacks[msg.wParam]()
             else:
                 user32.TranslateMessage(ctypes.byref(msg))
@@ -116,3 +135,4 @@ class HotkeyListener:
 
         for hk_id in registered_ids:
             user32.UnregisterHotKey(None, hk_id)
+        log_event(logger, logging.INFO, "hotkey.listener_stopped")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -8,9 +9,11 @@ from ctypes import wintypes
 
 from win32_types import user32, SW_RESTORE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP
 from window_finder import find_poker_tables, PokerWindow
+from logging_setup import log_event, sanitize_window_title
 
 if TYPE_CHECKING:
     from active_tracker import ActiveWindowTracker
+logger = logging.getLogger("tableninja.cycler")
 
 
 class WindowCycler:
@@ -113,6 +116,7 @@ class WindowCycler:
     def _print(text: str) -> None:
         ts = datetime.now().strftime("%H:%M:%S")
         print(f"  [{ts}] {text}")
+        log_event(logger, logging.INFO, "cycler.message", text=sanitize_window_title(text))
 
 
 def _force_foreground(hwnd: int) -> None:

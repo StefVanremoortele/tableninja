@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 from ctypes import wintypes
 
 from win32_types import (
@@ -26,6 +27,7 @@ from win32_types import (
     SWP_SHOWWINDOW,
     SW_SHOWNA,
 )
+from logging_setup import log_event
 
 # Magenta used as the color key (transparent)
 _COLOR_KEY = 0x00FF00FF  # COLORREF: 0x00BBGGRR -> magenta
@@ -33,6 +35,7 @@ _COLOR_KEY = 0x00FF00FF  # COLORREF: 0x00BBGGRR -> magenta
 _TIMER_ID = 1
 _CLASS_NAME = "TableNinjaOverlay"
 _class_registered = False
+logger = logging.getLogger("tableninja.overlay")
 
 
 class HighlightOverlay:
@@ -115,7 +118,7 @@ class HighlightOverlay:
 
             if not user32.RegisterClassExW(ctypes.byref(wc)):
                 err = ctypes.get_last_error()
-                print(f"ERROR: RegisterClassExW failed (error {err})")
+                log_event(logger, logging.ERROR, "overlay.register_class_failed", error=err)
                 return
             _class_registered = True
         elif self._wndproc_ref is None:
@@ -135,7 +138,7 @@ class HighlightOverlay:
 
         if not self._hwnd:
             err = ctypes.get_last_error()
-            print(f"ERROR: CreateWindowExW failed (error {err})")
+            log_event(logger, logging.ERROR, "overlay.create_window_failed", error=err)
             return
 
         # Set color key transparency: magenta pixels become transparent

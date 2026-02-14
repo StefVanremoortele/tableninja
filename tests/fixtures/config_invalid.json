@@ -1,0 +1,40 @@
+﻿{
+  "config_version": 2,
+  "hotkey": "",
+  "hotkey_tile_all": "",
+  "hotkey_tile_active_monitor": "ctrl+shift+a",
+  "hotkey_tile_platform": "ctrl+shift+p",
+  "hotkey_cycle_next": "f5",
+  "hotkey_cycle_prev": "f6",
+  "layout_commands": {
+    "platform_filter": ["unknown_platform"]
+  },
+  "platforms": {
+    "pokerstars": {
+      "enabled": true,
+      "monitor": null,
+      "detection": {
+        "exclude_titles": ["Lobby"]
+      }
+    }
+  },
+  "grid": {
+    "padding": -1,
+    "gap": 0,
+    "monitor_indices": [0],
+    "distribution": "invalid_mode",
+    "per_monitor": {
+      "cols": 0,
+      "rows": 2
+    },
+    "window_size": null
+  },
+  "cycling": {
+    "highlight_color": [256, 0, 255],
+    "border_thickness": 0,
+    "auto_dismiss_ms": -1
+  },
+  "tracking": {
+    "enabled": true
+  }
+}

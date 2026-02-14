@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 from typing import Callable
 
 from win32_types import (
@@ -18,6 +19,8 @@ from win32_types import (
 )
 from window_finder import is_poker_window
 from highlight_overlay import HighlightOverlay
+from logging_setup import log_event
+logger = logging.getLogger("tableninja.tracker")
 
 
 def _is_user_input_active() -> bool:
@@ -90,7 +93,7 @@ class ActiveWindowTracker:
             WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
         )
         if not self._hook_handle:
-            print("WARNING: Failed to install WinEventHook for active window tracking.")
+            log_event(logger, logging.WARNING, "tracker.hook_install_failed")
             return None
 
         # Install move/size hook for drag detection
@@ -105,7 +108,7 @@ class ActiveWindowTracker:
             WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
         )
 
-        print("Active window tracking enabled.")
+        log_event(logger, logging.INFO, "tracker.enabled")
         return self._cleanup
 
     def _cleanup(self) -> None:

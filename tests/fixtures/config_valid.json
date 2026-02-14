@@ -1,0 +1,64 @@
+﻿{
+  "config_version": 2,
+  "hotkey": "ctrl+shift+t",
+  "hotkey_tile_all": "ctrl+shift+t",
+  "hotkey_tile_active_monitor": "ctrl+shift+a",
+  "hotkey_tile_platform": "ctrl+shift+p",
+  "hotkey_cycle_next": "f5",
+  "hotkey_cycle_prev": "f6",
+  "layout_commands": {
+    "platform_filter": [
+      "pokerstars"
+    ]
+  },
+  "platforms": {
+    "pokerstars": {
+      "enabled": true,
+      "monitor": null,
+      "detection": {
+        "window_class": "PokerStarsTableFrameClass",
+        "exclude_titles": [
+          "Lobby"
+        ]
+      }
+    },
+    "ggpoker": {
+      "enabled": true,
+      "monitor": null,
+      "detection": {
+        "title_pattern": "NLH",
+        "title_contains_any": [
+          "Hold'em"
+        ],
+        "exclude_titles": [
+          "Lobby"
+        ]
+      }
+    }
+  },
+  "grid": {
+    "padding": 0,
+    "gap": 0,
+    "monitor_indices": [
+      0
+    ],
+    "distribution": "fill_first",
+    "per_monitor": {
+      "cols": 2,
+      "rows": 2
+    },
+    "window_size": null
+  },
+  "cycling": {
+    "highlight_color": [
+      96,
+      0,
+      255
+    ],
+    "border_thickness": 8,
+    "auto_dismiss_ms": 3000
+  },
+  "tracking": {
+    "enabled": true
+  }
+}
