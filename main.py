@@ -222,7 +222,12 @@ def main() -> None:
     tracking_config = config.get("tracking", {})
     tracker: ActiveWindowTracker | None = None
     if tracking_config.get("enabled", True):
-        tracker = ActiveWindowTracker(config["platforms"], color, thickness)
+        tracker = ActiveWindowTracker(
+            config["platforms"],
+            color,
+            thickness,
+            tracking_config=tracking_config,
+        )
 
     # Window cycler (delegates overlay to tracker)
     cycler = WindowCycler(
@@ -260,6 +265,7 @@ def main() -> None:
         )
         if tracker:
             tracker.update_platforms(new_config["platforms"])
+            tracker.update_tracking_config(new_config.get("tracking", {}))
         # Update tracker style live
         new_cycling = new_config.get("cycling", {})
         new_color = tuple(new_cycling.get("highlight_color", [255, 165, 0]))

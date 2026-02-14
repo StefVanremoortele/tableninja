@@ -27,3 +27,8 @@
 - CYCLUX-03: Implemented cycling scopes (`all`, `platform`, `current_monitor`) with monitor-aware filtering.
 - CYCLUX-04: Improved cycling feedback to include position, platform, and active scope in each cycle message.
 - CYCLUX-05: Added settings controls for cycling scope/wrap/skip-minimized and new behavior tests (`test_005_better_cycling_ux.py`).
+- FOCUSGUARD-01: Added tracking schema fields `focus_guard_mode` and `focus_allowlist` with defaults and validation.
+- FOCUSGUARD-02: Implemented strict/normal/relaxed focus guard decision matrix in `ActiveWindowTracker`.
+- FOCUSGUARD-03: Implemented allowlist matching helpers for title/class/process and bare-token matching.
+- FOCUSGUARD-04: Added settings UI controls for focus mode and allowlist editing, and wired live tracker updates.
+- FOCUSGUARD-05: Added focus-guard policy tests and tracker decision telemetry logging.

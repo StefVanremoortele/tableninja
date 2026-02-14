@@ -67,3 +67,15 @@ class ConfigValidationAndMigrationTests(TestCase):
         self.assertIn("cycling.scope", joined)
         self.assertIn("cycling.wrap", joined)
         self.assertIn("cycling.skip_minimized", joined)
+
+    def test_prepare_config_rejects_invalid_focus_guard_fields(self) -> None:
+        raw = json.loads((FIXTURES / "config_valid.json").read_text(encoding="utf-8-sig"))
+        raw["tracking"]["focus_guard_mode"] = "aggressive"
+        raw["tracking"]["focus_allowlist"] = [""]
+
+        with self.assertRaises(ConfigValidationError) as ctx:
+            prepare_config(raw)
+
+        joined = "\n".join(ctx.exception.errors)
+        self.assertIn("tracking.focus_guard_mode", joined)
+        self.assertIn("tracking.focus_allowlist", joined)

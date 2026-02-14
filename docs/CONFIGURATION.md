@@ -131,12 +131,21 @@ Monitor indices come from `monitor_info.get_monitors()`, sorted left-to-right.
 
 ```json
 "tracking": {
-  "enabled": true
+  "enabled": true,
+  "focus_guard_mode": "strict",
+  "focus_allowlist": []
 }
 ```
 
 - `true`: installs active-window hooks and manages overlay/focus lock
 - `false`: disables tracking and overlay behavior tied to hook events
+- `focus_guard_mode`: one of `strict`, `normal`, `relaxed`
+- `focus_allowlist`: list of allowlist tokens for non-user focus switches
+- Token formats supported:
+- `title:<substring>`
+- `class:<substring>`
+- `process:<substring>`
+- bare token (matches title/class/process)
 
 ## Logging
 

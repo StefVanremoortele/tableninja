@@ -55,6 +55,8 @@ DEFAULT_ROOT_CONFIG: dict = {
     },
     "tracking": {
         "enabled": True,
+        "focus_guard_mode": "strict",
+        "focus_allowlist": [],
     },
 }
 
@@ -259,6 +261,16 @@ def _validate_tracking(config: dict, errors: list[str]) -> None:
     enabled = tracking.get("enabled")
     if not isinstance(enabled, bool):
         errors.append("tracking.enabled must be a boolean.")
+
+    mode = tracking.get("focus_guard_mode")
+    if mode not in {"strict", "normal", "relaxed"}:
+        errors.append("tracking.focus_guard_mode must be one of ['strict', 'normal', 'relaxed'].")
+
+    allowlist = tracking.get("focus_allowlist")
+    if not isinstance(allowlist, list):
+        errors.append("tracking.focus_allowlist must be a list.")
+    elif not all(isinstance(item, str) and item.strip() for item in allowlist):
+        errors.append("tracking.focus_allowlist values must be non-empty strings.")
 
 
 def _validate_layout_commands(config: dict, errors: list[str]) -> None:

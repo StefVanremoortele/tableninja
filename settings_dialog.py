@@ -482,6 +482,33 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
         style="Hint.TLabel",
     ).grid(row=5, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
+    # Focus guard settings
+    tracking_cfg = config.get("tracking", {})
+    ttk.Label(appear_tab, text="Focus guard mode:").grid(row=6, column=0, sticky="w", padx=(0, 8))
+    focus_mode_var = tk.StringVar(value=tracking_cfg.get("focus_guard_mode", "strict"))
+    ttk.Combobox(
+        appear_tab,
+        textvariable=focus_mode_var,
+        values=["strict", "normal", "relaxed"],
+        width=20,
+        state="readonly",
+    ).grid(row=6, column=1, padx=5, pady=4, sticky="w")
+
+    focus_allow_default = tracking_cfg.get("focus_allowlist", [])
+    if not isinstance(focus_allow_default, list):
+        focus_allow_default = []
+    focus_allow_var = tk.StringVar(value=",".join(focus_allow_default))
+    ttk.Label(appear_tab, text="Focus allowlist:").grid(row=7, column=0, sticky="w", padx=(0, 8))
+    ttk.Entry(appear_tab, textvariable=focus_allow_var, width=32, font=FONT).grid(
+        row=7, column=1, padx=5, pady=4, sticky="w"
+    )
+    ttk.Label(
+        appear_tab,
+        text="Use tokens like: title:auth, class:#32770, process:notepad.exe",
+        style="Hint.TLabel",
+        wraplength=420,
+    ).grid(row=8, column=0, columnspan=3, sticky="w", pady=(0, 4))
+
     # =================================================================
     # Button bar (pinned at bottom, outside notebook)
     # =================================================================
@@ -528,6 +555,9 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
         platform_filter = [
             p.strip() for p in platform_filter_var.get().split(",") if p.strip()
         ]
+        focus_allowlist = [
+            p.strip() for p in focus_allow_var.get().split(",") if p.strip()
+        ]
 
         tile_all_hotkey = tile_all_hk.get().strip()
         tile_active_hotkey = tile_active_hk.get().strip()
@@ -566,6 +596,11 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
                 "scope": cycle_scope_var.get(),
                 "wrap": wrap_var.get(),
                 "skip_minimized": skip_min_var.get(),
+            },
+            "tracking": {
+                **config.get("tracking", {}),
+                "focus_guard_mode": focus_mode_var.get(),
+                "focus_allowlist": focus_allowlist,
             },
         }
 

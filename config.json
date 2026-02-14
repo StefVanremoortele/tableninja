@@ -103,6 +103,8 @@
     "scope": "all"
   },
   "tracking": {
-    "enabled": true
+    "enabled": true,
+    "focus_guard_mode": "strict",
+    "focus_allowlist": []
   }
 }
