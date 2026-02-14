@@ -1,0 +1,78 @@
+{
+  "hotkey": "ctrl+shift+t",
+  "hotkey_cycle_next": "f5",
+  "hotkey_cycle_prev": "f6",
+  "platforms": {
+    "pokerstars": {
+      "enabled": true,
+      "monitor": null,
+      "detection": {
+        "window_class": "PokerStarsTableFrameClass",
+        "exclude_titles": [
+          "Lobby",
+          "Cashier",
+          "Tournament Registr"
+        ]
+      }
+    },
+    "ggpoker": {
+      "enabled": true,
+      "monitor": null,
+      "detection": {
+        "title_pattern": "NLH",
+        "title_contains_any": [
+          "Hold'em",
+          "Omaha",
+          "NL",
+          "PLO",
+          "Sit & Go"
+        ],
+        "exclude_titles": [
+          "Lobby",
+          "Cashier",
+          "My Tournaments"
+        ]
+      }
+    },
+    "unibet": {
+      "enabled": true,
+      "monitor": null,
+      "detection": {
+        "title_pattern": ": Buy-in ",
+        "title_contains_any": [
+          "Hold'em",
+          "Texas Hold'em",
+          ": Buy-in "
+        ],
+        "exclude_titles": [
+          "Lobby"
+        ]
+      }
+    }
+  },
+  "grid": {
+    "padding": 0,
+    "gap": 0,
+    "monitor_indices": [
+      0
+    ],
+    "distribution": "fill_first",
+    "per_monitor": {
+      "cols": 2,
+      "rows": 2
+    },
+    "window_size": null
+  },
+  "cycling": {
+    "highlight_color": [
+      96,
+      0,
+      255
+    ],
+    "border_thickness": 8,
+    "auto_dismiss_ms": 3000
+  },
+  "tracking": {
+    "enabled": true
+  }
+}
