@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import ctypes
 import math
 from dataclasses import dataclass
+from ctypes import wintypes
 
 from win32_types import (
     user32,
@@ -24,6 +26,23 @@ class WindowPlacement:
     y: int
     width: int
     height: int
+
+
+def _get_window_size(hwnd: int) -> tuple[int, int] | None:
+    rect = wintypes.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        return None
+    width = rect.right - rect.left
+    height = rect.bottom - rect.top
+    if width <= 0 or height <= 0:
+        return None
+    return width, height
+
+
+def _clamp(value: int, lower: int, upper: int) -> int:
+    if upper < lower:
+        return lower
+    return max(lower, min(value, upper))
 
 
 def _calculate_grid(num_windows: int, cols: int, rows: int) -> tuple[int, int]:
@@ -109,6 +128,7 @@ def compute_placements(
     padding = grid_config.get("padding", 0)
     gap = grid_config.get("gap", 0)
     distribution = grid_config.get("distribution", "balanced")
+    resize_mode = grid_config.get("resize_mode", "resize_fill")
 
     active_monitors = _select_monitors(monitors, grid_config)
 
@@ -179,8 +199,8 @@ def compute_placements(
         cell_h = usable_h // rows
 
         window_size = grid_config.get("window_size")
-        win_w = window_size["width"] if window_size else cell_w
-        win_h = window_size["height"] if window_size else cell_h
+        default_w = window_size["width"] if window_size else cell_w
+        default_h = window_size["height"] if window_size else cell_h
 
         for idx, pw in enumerate(group_windows):
             col = idx % cols
@@ -189,6 +209,31 @@ def compute_placements(
                 break  # more windows than grid slots on this monitor
             x = monitor.x + padding + col * (cell_w + gap)
             y = monitor.y + padding + row * (cell_h + gap)
+
+            win_w = default_w
+            win_h = default_h
+
+            if resize_mode == "move_only":
+                source_size = _get_window_size(pw.hwnd)
+                if source_size:
+                    win_w, win_h = source_size
+                    max_x = monitor.right - win_w
+                    max_y = monitor.bottom - win_h
+                    x = _clamp(x, monitor.x, max_x)
+                    y = _clamp(y, monitor.y, max_y)
+            elif resize_mode == "ratio_fit":
+                source_size = _get_window_size(pw.hwnd)
+                if source_size:
+                    src_w, src_h = source_size
+                    if src_w > 0 and src_h > 0 and cell_w > 0 and cell_h > 0:
+                        scale = min(cell_w / src_w, cell_h / src_h)
+                        fit_w = max(1, int(src_w * scale))
+                        fit_h = max(1, int(src_h * scale))
+                        x = x + (cell_w - fit_w) // 2
+                        y = y + (cell_h - fit_h) // 2
+                        win_w = fit_w
+                        win_h = fit_h
+
             placements.append(
                 WindowPlacement(hwnd=pw.hwnd, x=x, y=y, width=win_w, height=win_h)
             )
