@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import os
 from ctypes import wintypes
 from typing import Callable
 
@@ -26,6 +27,9 @@ from win32_types import (
     TPM_RETURNCMD,
     TPM_NONOTIFY,
     IDI_APPLICATION,
+    IMAGE_ICON,
+    LR_LOADFROMFILE,
+    LR_DEFAULTSIZE,
     CS_HREDRAW,
     CS_VREDRAW,
 )
@@ -44,6 +48,25 @@ _CMD_MAXIMIZE_ACTIVE = 7
 _CMD_EXPORT_DIAGNOSTICS = 8
 _CMD_EXIT = 9
 logger = logging.getLogger("tableninja.tray")
+
+
+def _load_tray_icon() -> int:
+    icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "tableninja.ico")
+    icon_handle = 0
+    if os.path.exists(icon_path):
+        loaded = user32.LoadImageW(
+            None,
+            icon_path,
+            IMAGE_ICON,
+            16,
+            16,
+            LR_LOADFROMFILE | LR_DEFAULTSIZE,
+        )
+        icon_handle = int(loaded) if loaded else 0
+    if icon_handle:
+        return icon_handle
+    fallback = user32.LoadIconW(None, IDI_APPLICATION)
+    return int(fallback) if fallback else 0
 
 
 class SystemTray:
@@ -124,7 +147,7 @@ class SystemTray:
             return None
 
         # Add tray icon
-        icon = user32.LoadIconW(None, IDI_APPLICATION)
+        icon = _load_tray_icon()
 
         nid = NOTIFYICONDATAW()
         nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)

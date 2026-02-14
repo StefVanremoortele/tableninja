@@ -4,6 +4,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import main
+from monitor_info import MonitorWorkArea
 from window_finder import PokerWindow
 
 
@@ -65,14 +66,17 @@ class WindowStateCommandTests(TestCase):
         with (
             patch("main.user32.GetForegroundWindow", return_value=555),
             patch("main.is_poker_window", return_value=True),
+            patch("main.get_monitors", return_value=[]),
             patch("main.user32.ShowWindow") as show_window,
         ):
             main.maximize_active_table(config_holder, cycler)
 
         self.assertEqual(cycler.dismiss_count, 1)
-        show_window.assert_called_once()
-        self.assertEqual(show_window.call_args.args[0], 555)
-        self.assertEqual(show_window.call_args.args[1], main.SW_MAXIMIZE)
+        self.assertEqual(show_window.call_count, 2)
+        self.assertEqual(show_window.call_args_list[0].args[0], 555)
+        self.assertEqual(show_window.call_args_list[0].args[1], main.SW_RESTORE)
+        self.assertEqual(show_window.call_args_list[1].args[0], 555)
+        self.assertEqual(show_window.call_args_list[1].args[1], main.SW_MAXIMIZE)
 
     def test_maximize_active_table_ignores_non_poker_window(self) -> None:
         config_holder = [{"platforms": {"unibet": {"enabled": True}}}]
@@ -87,3 +91,26 @@ class WindowStateCommandTests(TestCase):
 
         self.assertEqual(cycler.dismiss_count, 1)
         show_window.assert_not_called()
+
+    def test_maximize_active_table_reanchors_on_same_monitor_before_maximize(self) -> None:
+        config_holder = [{"platforms": {"unibet": {"enabled": True}}}]
+        cycler = _CyclerStub()
+        monitors = [
+            MonitorWorkArea(x=0, y=0, width=1920, height=1080, is_primary=True),
+            MonitorWorkArea(x=1920, y=0, width=1920, height=1080, is_primary=False),
+        ]
+
+        with (
+            patch("main.user32.GetForegroundWindow", return_value=888),
+            patch("main.is_poker_window", return_value=True),
+            patch("main.get_monitors", return_value=monitors),
+            patch("main._monitor_index_for_hwnd", return_value=1),
+            patch("main._anchor_window_within_monitor") as anchor_window,
+            patch("main.user32.ShowWindow") as show_window,
+        ):
+            main.maximize_active_table(config_holder, cycler)
+
+        anchor_window.assert_called_once_with(888, monitors[1])
+        self.assertEqual(show_window.call_count, 2)
+        self.assertEqual(show_window.call_args_list[0].args[1], main.SW_RESTORE)
+        self.assertEqual(show_window.call_args_list[1].args[1], main.SW_MAXIMIZE)

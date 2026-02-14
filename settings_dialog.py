@@ -3,6 +3,7 @@ from __future__ import annotations
 import itertools
 import json
 import threading
+import traceback
 from typing import Callable
 
 
@@ -13,7 +14,8 @@ def open_settings_dialog(config_path: str, on_config_saved: Callable[[dict], Non
         try:
             _run_dialog(config_path, on_config_saved)
         except Exception as exc:
-            print(f"ERROR: Failed to open settings dialog: {exc}")
+            print(f"ERROR: Failed to open settings dialog: {exc!r}")
+            traceback.print_exc()
 
     t = threading.Thread(target=_worker, daemon=True)
     t.start()
@@ -64,6 +66,8 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
     from monitor_info import get_monitors
     from config_manager import ConfigValidationError, prepare_config
 
+    start_fullscreen = True
+
     with open(config_path, "r", encoding="utf-8") as f:
         config = json.load(f)
 
@@ -74,8 +78,8 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
 
     root = ctk.CTk()
     root.title("TableNinja Settings")
-    root.geometry("980x760")
-    root.minsize(820, 620)
+    root.geometry("980x620")
+    root.minsize(760, 520)
     root.grid_rowconfigure(0, weight=1)
     root.grid_columnconfigure(0, weight=1)
 
@@ -87,17 +91,72 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
     header = ctk.CTkLabel(
         shell,
         text="TableNinja Settings",
-        font=ctk.CTkFont(size=24, weight="bold"),
+        font=ctk.CTkFont(family="Segoe UI", size=24, weight="bold"),
     )
     header.grid(row=0, column=0, sticky="w", padx=16, pady=(14, 4))
 
+    body_font = ctk.CTkFont(family="Segoe UI", size=13)
+    bold_font = ctk.CTkFont(family="Segoe UI", size=13, weight="bold")
+    hint_font = ctk.CTkFont(family="Segoe UI", size=12)
+    option_menu_style = {
+        "fg_color": ("#f3f4f6", "#2a2a2a"),
+        "button_color": ("#d1d5db", "#3a3a3a"),
+        "button_hover_color": ("#9ca3af", "#4a4a4a"),
+        "text_color": ("#111827", "#f3f4f6"),
+        "dropdown_fg_color": ("#ffffff", "#1f1f1f"),
+        "dropdown_hover_color": ("#e5e7eb", "#353535"),
+        "dropdown_text_color": ("#111827", "#f3f4f6"),
+    }
+
     tabs = ctk.CTkTabview(shell)
     tabs.grid(row=1, column=0, sticky="nsew", padx=12, pady=12)
+    tabs.grid_columnconfigure(0, weight=1)
+    tab_title_font = ctk.CTkFont(family="Segoe UI", size=16, weight="bold")
 
     layout_tab = tabs.add("Layout")
     platforms_tab = tabs.add("Platforms")
     hotkeys_tab = tabs.add("Hotkeys")
     appearance_tab = tabs.add("Appearance")
+
+    tab_header_height = 42
+    tab_header_last_width: dict[str, int] = {"value": -1}
+
+    def _apply_tab_header_layout(force: bool = False) -> None:
+        try:
+            segmented = tabs._segmented_button  # type: ignore[attr-defined]
+            current_width = max(240, tabs.winfo_width() - 4)
+            if not force and abs(current_width - tab_header_last_width["value"]) < 2:
+                return
+            tab_header_last_width["value"] = current_width
+            tabs._button_height = tab_header_height  # type: ignore[attr-defined]
+            segmented.configure(
+                font=tab_title_font,
+                dynamic_resizing=False,
+                height=tab_header_height,
+                width=current_width,
+            )
+            if force:
+                tabs._configure_grid()  # type: ignore[attr-defined]
+                tabs._set_grid_segmented_button()  # type: ignore[attr-defined]
+                tabs._set_grid_canvas()  # type: ignore[attr-defined]
+                tabs._set_grid_current_tab()  # type: ignore[attr-defined]
+            segmented.grid_configure(sticky="ew", padx=0)
+        except Exception:
+            pass
+
+    # Must be applied after tabs are added; CTkTabview re-grids this control on add().
+    _apply_tab_header_layout(force=True)
+
+    tab_header_after_id: list[str | None] = [None]
+
+    def _schedule_tab_header_layout(event: object = None) -> None:
+        if event is not None and getattr(event, "widget", None) is not root:
+            return
+        if tab_header_after_id[0] is not None:
+            root.after_cancel(tab_header_after_id[0])
+        tab_header_after_id[0] = root.after(30, _apply_tab_header_layout)
+
+    root.bind("<Configure>", _schedule_tab_header_layout, add="+")
 
     # --- Layout tab ---
     layout_tab.grid_columnconfigure(0, weight=0)
@@ -129,6 +188,10 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
     padding_var = tk.IntVar(value=grid_cfg.get("padding", 0))
     gap_var = tk.IntVar(value=grid_cfg.get("gap", 0))
     distribution_var = tk.StringVar(value=grid_cfg.get("distribution", "balanced"))
+    layout_mode_var = tk.StringVar(value=grid_cfg.get("layout_mode", "fixed"))
+    auto_window_size_policy_var = tk.StringVar(
+        value=grid_cfg.get("auto_window_size_policy", "ignore_fixed_size")
+    )
     resize_mode_var = tk.StringVar(value=grid_cfg.get("resize_mode", "resize_fill"))
 
     window_size = grid_cfg.get("window_size")
@@ -136,8 +199,17 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
     ws_h_var = tk.StringVar(value=str(window_size["height"]) if window_size else "")
 
     r = 0
-    ctk.CTkLabel(layout_tab, text="Monitors").grid(row=r, column=0, sticky="w", padx=10, pady=6)
-    mon_combo = ctk.CTkComboBox(layout_tab, values=monitor_labels, variable=mon_select_var, width=300)
+    ctk.CTkLabel(layout_tab, text="Monitors", font=body_font).grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    mon_combo = ctk.CTkOptionMenu(
+        layout_tab,
+        values=monitor_labels,
+        variable=mon_select_var,
+        width=300,
+        font=body_font,
+        dropdown_font=body_font,
+        dynamic_resizing=False,
+        **option_menu_style,
+    )
     mon_combo.grid(row=r, column=1, sticky="w", padx=10, pady=6)
 
     def _on_monitor_selected(_choice: str) -> None:
@@ -147,52 +219,87 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
     mon_combo.configure(command=_on_monitor_selected)
 
     r += 1
-    ctk.CTkLabel(layout_tab, text="Columns").grid(row=r, column=0, sticky="w", padx=10, pady=6)
-    ctk.CTkEntry(layout_tab, textvariable=cols_var, width=120).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+    ctk.CTkLabel(layout_tab, text="Columns", font=body_font).grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(layout_tab, textvariable=cols_var, width=120, font=body_font).grid(row=r, column=1, sticky="w", padx=10, pady=6)
 
     r += 1
-    ctk.CTkLabel(layout_tab, text="Rows").grid(row=r, column=0, sticky="w", padx=10, pady=6)
-    ctk.CTkEntry(layout_tab, textvariable=rows_var, width=120).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+    ctk.CTkLabel(layout_tab, text="Rows", font=body_font).grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(layout_tab, textvariable=rows_var, width=120, font=body_font).grid(row=r, column=1, sticky="w", padx=10, pady=6)
 
     r += 1
-    ctk.CTkLabel(layout_tab, text="Padding").grid(row=r, column=0, sticky="w", padx=10, pady=6)
-    ctk.CTkEntry(layout_tab, textvariable=padding_var, width=120).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+    ctk.CTkLabel(layout_tab, text="Padding", font=body_font).grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(layout_tab, textvariable=padding_var, width=120, font=body_font).grid(row=r, column=1, sticky="w", padx=10, pady=6)
 
     r += 1
-    ctk.CTkLabel(layout_tab, text="Gap").grid(row=r, column=0, sticky="w", padx=10, pady=6)
-    ctk.CTkEntry(layout_tab, textvariable=gap_var, width=120).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+    ctk.CTkLabel(layout_tab, text="Gap", font=body_font).grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(layout_tab, textvariable=gap_var, width=120, font=body_font).grid(row=r, column=1, sticky="w", padx=10, pady=6)
 
     r += 1
-    ctk.CTkLabel(layout_tab, text="Distribution").grid(row=r, column=0, sticky="w", padx=10, pady=6)
-    ctk.CTkComboBox(
+    ctk.CTkLabel(layout_tab, text="Distribution", font=body_font).grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkOptionMenu(
         layout_tab,
         values=["balanced", "fill_first"],
         variable=distribution_var,
         width=200,
+        font=body_font,
+        dropdown_font=body_font,
+        dynamic_resizing=False,
+        **option_menu_style,
     ).grid(row=r, column=1, sticky="w", padx=10, pady=6)
 
     r += 1
-    ctk.CTkLabel(layout_tab, text="Resize mode").grid(row=r, column=0, sticky="w", padx=10, pady=6)
-    ctk.CTkComboBox(
+    ctk.CTkLabel(layout_tab, text="Layout mode", font=body_font).grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkOptionMenu(
+        layout_tab,
+        values=["fixed", "auto_per_monitor"],
+        variable=layout_mode_var,
+        width=240,
+        font=body_font,
+        dropdown_font=body_font,
+        dynamic_resizing=False,
+        **option_menu_style,
+    ).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+
+    r += 1
+    ctk.CTkLabel(layout_tab, text="Auto size policy", font=body_font).grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkOptionMenu(
+        layout_tab,
+        values=["ignore_fixed_size", "honor_fixed_size", "disable_auto_if_set"],
+        variable=auto_window_size_policy_var,
+        width=240,
+        font=body_font,
+        dropdown_font=body_font,
+        dynamic_resizing=False,
+        **option_menu_style,
+    ).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+
+    r += 1
+    ctk.CTkLabel(layout_tab, text="Resize mode", font=body_font).grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkOptionMenu(
         layout_tab,
         values=["resize_fill", "move_only", "ratio_fit"],
         variable=resize_mode_var,
         width=200,
+        font=body_font,
+        dropdown_font=body_font,
+        dynamic_resizing=False,
+        **option_menu_style,
     ).grid(row=r, column=1, sticky="w", padx=10, pady=6)
 
     r += 1
-    ctk.CTkLabel(layout_tab, text="Window width (optional)").grid(row=r, column=0, sticky="w", padx=10, pady=6)
-    ctk.CTkEntry(layout_tab, textvariable=ws_w_var, width=120).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+    ctk.CTkLabel(layout_tab, text="Window width (optional)", font=body_font).grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(layout_tab, textvariable=ws_w_var, width=120, font=body_font).grid(row=r, column=1, sticky="w", padx=10, pady=6)
 
     r += 1
-    ctk.CTkLabel(layout_tab, text="Window height (optional)").grid(row=r, column=0, sticky="w", padx=10, pady=6)
-    ctk.CTkEntry(layout_tab, textvariable=ws_h_var, width=120).grid(row=r, column=1, sticky="w", padx=10, pady=6)
+    ctk.CTkLabel(layout_tab, text="Window height (optional)", font=body_font).grid(row=r, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(layout_tab, textvariable=ws_h_var, width=120, font=body_font).grid(row=r, column=1, sticky="w", padx=10, pady=6)
 
     r += 1
     ctk.CTkLabel(
         layout_tab,
         text="Leave width and height blank to auto-fill cells.",
         text_color=("#4a4a4a", "#c5c5c5"),
+        font=hint_font,
     ).grid(row=r, column=0, columnspan=2, sticky="w", padx=10, pady=(4, 2))
 
     preview = tk.Canvas(
@@ -203,7 +310,7 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
         highlightthickness=1,
         highlightbackground="#444",
     )
-    preview.grid(row=0, column=2, rowspan=10, sticky="ne", padx=14, pady=8)
+    preview.grid(row=0, column=2, rowspan=12, sticky="ne", padx=14, pady=8)
 
     preview_after_id: list[str | None] = [None]
 
@@ -301,23 +408,23 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
     plat_mon_labels = [label for label, _ in plat_mon_options]
     plat_mon_value_map = {label: val for label, val in plat_mon_options}
 
-    ctk.CTkLabel(platforms_tab, text="Platform", font=ctk.CTkFont(weight="bold")).grid(
+    ctk.CTkLabel(platforms_tab, text="Platform", font=bold_font).grid(
         row=0, column=0, sticky="w", padx=10, pady=6
     )
-    ctk.CTkLabel(platforms_tab, text="Enabled", font=ctk.CTkFont(weight="bold")).grid(
+    ctk.CTkLabel(platforms_tab, text="Enabled", font=bold_font).grid(
         row=0, column=1, sticky="w", padx=10, pady=6
     )
-    ctk.CTkLabel(platforms_tab, text="Monitor", font=ctk.CTkFont(weight="bold")).grid(
+    ctk.CTkLabel(platforms_tab, text="Monitor", font=bold_font).grid(
         row=0, column=2, sticky="w", padx=10, pady=6
     )
 
     for i, (pkey, pcfg) in enumerate(config.get("platforms", {}).items(), start=1):
-        ctk.CTkLabel(platforms_tab, text=pkey.replace("_", " ").title()).grid(
+        ctk.CTkLabel(platforms_tab, text=pkey.replace("_", " ").title(), font=body_font).grid(
             row=i, column=0, sticky="w", padx=10, pady=5
         )
         enabled_var = tk.BooleanVar(value=pcfg.get("enabled", True))
         platform_vars[pkey] = enabled_var
-        ctk.CTkCheckBox(platforms_tab, text="", variable=enabled_var).grid(
+        ctk.CTkCheckBox(platforms_tab, text="", variable=enabled_var, font=body_font).grid(
             row=i, column=1, sticky="w", padx=10, pady=5
         )
 
@@ -329,17 +436,22 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
                 break
         mon_var = tk.StringVar(value=current_mon_label)
         platform_monitor_vars[pkey] = mon_var
-        ctk.CTkComboBox(
+        ctk.CTkOptionMenu(
             platforms_tab,
             values=plat_mon_labels,
             variable=mon_var,
             width=260,
+            font=body_font,
+            dropdown_font=body_font,
+            dynamic_resizing=False,
+            **option_menu_style,
         ).grid(row=i, column=2, sticky="w", padx=10, pady=5)
 
     ctk.CTkLabel(
         platforms_tab,
         text="Auto uses global grid monitors. Specific monitor overrides routing.",
         text_color=("#4a4a4a", "#c5c5c5"),
+        font=hint_font,
     ).grid(row=len(config.get("platforms", {})) + 1, column=0, columnspan=3, sticky="w", padx=10, pady=10)
 
     # --- Hotkeys tab ---
@@ -372,13 +484,13 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
     ]
 
     for idx, (label, var) in enumerate(hotkey_rows):
-        ctk.CTkLabel(hotkeys_tab, text=label).grid(row=idx, column=0, sticky="w", padx=10, pady=6)
-        ctk.CTkEntry(hotkeys_tab, textvariable=var, width=260).grid(row=idx, column=1, sticky="w", padx=10, pady=6)
+        ctk.CTkLabel(hotkeys_tab, text=label, font=body_font).grid(row=idx, column=0, sticky="w", padx=10, pady=6)
+        ctk.CTkEntry(hotkeys_tab, textvariable=var, width=260, font=body_font).grid(row=idx, column=1, sticky="w", padx=10, pady=6)
 
-    ctk.CTkLabel(hotkeys_tab, text="Platform filter (comma-separated platform keys)").grid(
+    ctk.CTkLabel(hotkeys_tab, text="Platform filter (comma-separated platform keys)", font=body_font).grid(
         row=len(hotkey_rows), column=0, sticky="w", padx=10, pady=6
     )
-    ctk.CTkEntry(hotkeys_tab, textvariable=platform_filter_var, width=340).grid(
+    ctk.CTkEntry(hotkeys_tab, textvariable=platform_filter_var, width=340, font=body_font).grid(
         row=len(hotkey_rows), column=1, sticky="w", padx=10, pady=6
     )
 
@@ -386,6 +498,7 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
         hotkeys_tab,
         text="Hotkey changes require app restart.",
         text_color=("#4a4a4a", "#c5c5c5"),
+        font=hint_font,
     ).grid(row=len(hotkey_rows) + 1, column=0, columnspan=2, sticky="w", padx=10, pady=(4, 0))
 
     # --- Appearance tab (cycling + focus guard) ---
@@ -406,7 +519,7 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
         allowlist_default = []
     focus_allowlist_var = tk.StringVar(value=",".join(allowlist_default))
 
-    ctk.CTkLabel(appearance_tab, text="Highlight color").grid(row=0, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkLabel(appearance_tab, text="Highlight color", font=body_font).grid(row=0, column=0, sticky="w", padx=10, pady=6)
     color_preview = ctk.CTkFrame(appearance_tab, width=28, height=28, corner_radius=4)
     color_preview.grid(row=0, column=1, sticky="w", padx=(10, 80), pady=6)
 
@@ -419,47 +532,56 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
             color_var[:] = [int(x) for x in result[0]]
             _update_color_preview()
 
-    ctk.CTkButton(appearance_tab, text="Choose...", command=_pick_color, width=110).grid(
+    ctk.CTkButton(appearance_tab, text="Choose...", command=_pick_color, width=110, font=body_font).grid(
         row=0, column=1, sticky="w", padx=48, pady=6
     )
     _update_color_preview()
 
-    ctk.CTkLabel(appearance_tab, text="Border thickness").grid(row=1, column=0, sticky="w", padx=10, pady=6)
-    ctk.CTkEntry(appearance_tab, textvariable=thickness_var, width=120).grid(
+    ctk.CTkLabel(appearance_tab, text="Border thickness", font=body_font).grid(row=1, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(appearance_tab, textvariable=thickness_var, width=120, font=body_font).grid(
         row=1, column=1, sticky="w", padx=10, pady=6
     )
 
-    ctk.CTkLabel(appearance_tab, text="Cycle scope").grid(row=2, column=0, sticky="w", padx=10, pady=6)
-    ctk.CTkComboBox(
+    ctk.CTkLabel(appearance_tab, text="Cycle scope", font=body_font).grid(row=2, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkOptionMenu(
         appearance_tab,
         values=["all", "platform", "current_monitor"],
         variable=cycle_scope_var,
         width=200,
+        font=body_font,
+        dropdown_font=body_font,
+        dynamic_resizing=False,
+        **option_menu_style,
     ).grid(row=2, column=1, sticky="w", padx=10, pady=6)
 
-    ctk.CTkCheckBox(appearance_tab, text="Wrap cycling at ends", variable=wrap_var).grid(
+    ctk.CTkCheckBox(appearance_tab, text="Wrap cycling at ends", variable=wrap_var, font=body_font).grid(
         row=3, column=0, columnspan=2, sticky="w", padx=10, pady=6
     )
-    ctk.CTkCheckBox(appearance_tab, text="Skip minimized tables", variable=skip_minimized_var).grid(
+    ctk.CTkCheckBox(appearance_tab, text="Skip minimized tables", variable=skip_minimized_var, font=body_font).grid(
         row=4, column=0, columnspan=2, sticky="w", padx=10, pady=6
     )
 
-    ctk.CTkLabel(appearance_tab, text="Focus guard mode").grid(row=5, column=0, sticky="w", padx=10, pady=6)
-    ctk.CTkComboBox(
+    ctk.CTkLabel(appearance_tab, text="Focus guard mode", font=body_font).grid(row=5, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkOptionMenu(
         appearance_tab,
         values=["strict", "normal", "relaxed"],
         variable=focus_mode_var,
         width=200,
+        font=body_font,
+        dropdown_font=body_font,
+        dynamic_resizing=False,
+        **option_menu_style,
     ).grid(row=5, column=1, sticky="w", padx=10, pady=6)
 
-    ctk.CTkLabel(appearance_tab, text="Focus allowlist").grid(row=6, column=0, sticky="w", padx=10, pady=6)
-    ctk.CTkEntry(appearance_tab, textvariable=focus_allowlist_var, width=420).grid(
+    ctk.CTkLabel(appearance_tab, text="Focus allowlist", font=body_font).grid(row=6, column=0, sticky="w", padx=10, pady=6)
+    ctk.CTkEntry(appearance_tab, textvariable=focus_allowlist_var, width=420, font=body_font).grid(
         row=6, column=1, sticky="w", padx=10, pady=6
     )
     ctk.CTkLabel(
         appearance_tab,
         text="Tokens: title:<part>, class:<part>, process:<part>, or bare token.",
         text_color=("#4a4a4a", "#c5c5c5"),
+        font=hint_font,
     ).grid(row=7, column=0, columnspan=2, sticky="w", padx=10, pady=(0, 4))
 
     # --- Footer buttons ---
@@ -529,6 +651,8 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
                 "padding": grid_padding,
                 "gap": grid_gap,
                 "distribution": distribution_var.get(),
+                "layout_mode": layout_mode_var.get(),
+                "auto_window_size_policy": auto_window_size_policy_var.get(),
                 "resize_mode": resize_mode_var.get(),
                 "per_monitor": {
                     "cols": grid_cols,
@@ -568,8 +692,63 @@ def _run_dialog(config_path: str, on_config_saved: Callable[[dict], None]) -> No
         on_config_saved(prepared)
         root.destroy()
 
-    ctk.CTkButton(footer, text="Cancel", command=root.destroy, width=120).pack(side="right", padx=(8, 0))
-    ctk.CTkButton(footer, text="Save", command=_save, width=120).pack(side="right")
+    ctk.CTkButton(footer, text="Cancel", command=root.destroy, width=120, font=body_font).pack(side="right", padx=(8, 0))
+    ctk.CTkButton(footer, text="Save", command=_save, width=120, font=body_font).pack(side="right")
+
+    def _center_window() -> None:
+        if start_fullscreen:
+            try:
+                root.state("zoomed")
+            except Exception:
+                pass
+            return
+
+        import ctypes
+        from ctypes import wintypes
+        from win32_types import user32
+
+        def _monitor_for_foreground() -> object | None:
+            if not monitors:
+                return None
+            hwnd = user32.GetForegroundWindow()
+            if hwnd:
+                rect = wintypes.RECT()
+                if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+                    cx = (rect.left + rect.right) // 2
+                    cy = (rect.top + rect.bottom) // 2
+                    for monitor in monitors:
+                        if monitor.x <= cx < monitor.right and monitor.y <= cy < monitor.bottom:
+                            return monitor
+            for monitor in monitors:
+                if monitor.is_primary:
+                    return monitor
+            return monitors[0]
+
+        root.update_idletasks()
+        win_w = root.winfo_width()
+        win_h = root.winfo_height()
+        target_monitor = _monitor_for_foreground()
+        if target_monitor is not None:
+            max_w = max(520, target_monitor.width - 40)
+            max_h = max(420, target_monitor.height - 40)
+            fit_w = min(win_w, max_w)
+            fit_h = min(win_h, max_h)
+            pos_x = target_monitor.x + (target_monitor.width - fit_w) // 2
+            pos_y = target_monitor.y + (target_monitor.height - fit_h) // 2
+            pos_x = max(target_monitor.x, min(pos_x, target_monitor.right - fit_w))
+            pos_y = max(target_monitor.y, min(pos_y, target_monitor.bottom - fit_h))
+            root.geometry(f"{fit_w}x{fit_h}+{pos_x}+{pos_y}")
+        else:
+            root_x = root.winfo_vrootx()
+            root_y = root.winfo_vrooty()
+            root_w = root.winfo_vrootwidth()
+            root_h = root.winfo_vrootheight()
+            fit_w = min(win_w, max(520, root_w - 40))
+            fit_h = min(win_h, max(420, root_h - 40))
+            pos_x = root_x + max(0, (root_w - fit_w) // 2)
+            pos_y = root_y + max(0, (root_h - fit_h) // 2)
+            root.geometry(f"{fit_w}x{fit_h}+{pos_x}+{pos_y}")
 
     root.after(120, _update_preview)
+    root.after(140, _center_window)
     root.mainloop()

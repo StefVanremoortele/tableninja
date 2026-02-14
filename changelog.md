@@ -43,3 +43,8 @@
 - CTKUI-01: Replaced the settings dialog implementation with CustomTkinter and preserved existing settings flows.
 - CTKUI-02: Added new settings controls for state hotkeys and `grid.resize_mode`.
 - CTKUI-03: Updated README and configuration/development docs for new commands, tiling modes, and CustomTkinter dependency.
+- AUTOGRID-01: Added config schema v4 with `grid.layout_mode` and `grid.auto_window_size_policy`, including migration from v3 to v4.
+- AUTOGRID-02: Implemented adaptive per-monitor grid selection with balanced-fit scoring based on occupancy, aspect fit, and cell area.
+- AUTOGRID-03: Added auto layout policies for fixed `window_size` handling (`ignore_fixed_size`, `honor_fixed_size`, `disable_auto_if_set`).
+- AUTOGRID-04: Added settings UI controls for adaptive layout mode and auto window-size policy.
+- AUTOGRID-05: Added unit tests for adaptive grid behavior and policy handling (`tests/test_tiler_auto_layout.py`) and expanded config validation tests.

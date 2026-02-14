@@ -38,6 +38,8 @@ class ConfigValidationAndMigrationTests(TestCase):
         self.assertIn("hotkey_maximize_active", config)
         self.assertIn("layout_commands", config)
         self.assertIn("platform_filter", config["layout_commands"])
+        self.assertEqual(config["grid"]["layout_mode"], "fixed")
+        self.assertEqual(config["grid"]["auto_window_size_policy"], "ignore_fixed_size")
         self.assertEqual(config["grid"]["resize_mode"], "resize_fill")
         self.assertTrue(any("Migrated config" in n for n in notes))
 
@@ -86,6 +88,8 @@ class ConfigValidationAndMigrationTests(TestCase):
 
     def test_prepare_config_rejects_invalid_resize_mode_and_new_hotkeys(self) -> None:
         raw = json.loads((FIXTURES / "config_valid.json").read_text(encoding="utf-8-sig"))
+        raw["grid"]["layout_mode"] = "smartest"
+        raw["grid"]["auto_window_size_policy"] = "sometimes"
         raw["grid"]["resize_mode"] = "stretch_everything"
         raw["hotkey_minimize_all"] = ""
         raw["hotkey_restore_all"] = "ctrl+shift+"
@@ -95,6 +99,8 @@ class ConfigValidationAndMigrationTests(TestCase):
             prepare_config(raw)
 
         joined = "\n".join(ctx.exception.errors)
+        self.assertIn("grid.layout_mode", joined)
+        self.assertIn("grid.auto_window_size_policy", joined)
         self.assertIn("grid.resize_mode", joined)
         self.assertIn("hotkey_minimize_all", joined)
         self.assertIn("hotkey_restore_all", joined)

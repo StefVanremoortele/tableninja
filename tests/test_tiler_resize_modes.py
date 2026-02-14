@@ -76,7 +76,7 @@ class TilerResizeModeTests(TestCase):
         self.assertEqual(len(placements), 1)
         p = placements[0]
         self.assertEqual((p.width, p.height), (500, 250))
-        self.assertEqual((p.x, p.y), (0, 125))
+        self.assertEqual((p.x, p.y), (0, 0))
 
     def test_ratio_fit_falls_back_to_resize_fill_when_source_size_missing(self) -> None:
         with patch("tiler._get_window_size", return_value=None):

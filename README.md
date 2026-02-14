@@ -24,6 +24,7 @@ This codebase started as a proof of concept and is now documented and structured
 - Multi-monitor tiling:
   - Active monitor selection (`grid.monitor_indices`)
   - Grid layout (`rows`, `cols`, `padding`, `gap`)
+  - Adaptive per-monitor layout mode (`grid.layout_mode = auto_per_monitor`)
   - Distribution modes (`balanced`, `fill_first`)
   - Resize modes (`resize_fill`, `move_only`, `ratio_fit`)
   - Optional per-platform monitor routing (`platforms.<name>.monitor`)

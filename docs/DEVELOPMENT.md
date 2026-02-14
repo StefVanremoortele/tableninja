@@ -42,6 +42,7 @@ Focused new-feature runs:
 ```powershell
 python -m unittest tests/test_007_window_state_commands.py -v
 python -m unittest tests/test_tiler_resize_modes.py -v
+python -m unittest tests/test_tiler_auto_layout.py -v
 ```
 
 ## Updating Detection Tests For New Platforms

@@ -19,6 +19,7 @@ from system_tray import SystemTray
 from settings_dialog import open_settings_dialog
 from win32_types import user32
 from win32_types import SW_MINIMIZE, SW_RESTORE, SW_MAXIMIZE
+from win32_types import SWP_NOZORDER, SWP_NOACTIVATE
 from config_manager import ConfigValidationError, load_config_file, save_config_file
 from diagnostics import export_diagnostics
 from logging_setup import configure_logging, log_event, sanitize_window_title
@@ -121,6 +122,40 @@ def _monitor_index_for_hwnd(hwnd: int, monitors: list[MonitorWorkArea]) -> int |
 def _get_active_monitor_index(monitors: list[MonitorWorkArea]) -> int | None:
     fg_hwnd = user32.GetForegroundWindow()
     return _monitor_index_for_hwnd(fg_hwnd, monitors)
+
+
+def _anchor_window_within_monitor(hwnd: int, monitor: MonitorWorkArea) -> bool:
+    """Move window to a valid top-left position inside monitor work area."""
+    rect = wintypes.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        return False
+
+    width = max(1, rect.right - rect.left)
+    height = max(1, rect.bottom - rect.top)
+    max_x = monitor.right - width
+    max_y = monitor.bottom - height
+
+    if max_x < monitor.x:
+        x = monitor.x
+    else:
+        x = min(max(rect.left, monitor.x), max_x)
+
+    if max_y < monitor.y:
+        y = monitor.y
+    else:
+        y = min(max(rect.top, monitor.y), max_y)
+
+    return bool(
+        user32.SetWindowPos(
+            hwnd,
+            0,
+            x,
+            y,
+            width,
+            height,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+    )
 
 
 def tile_tables(config_holder: list[dict], cycler: WindowCycler, mode: str = "all") -> None:
@@ -242,9 +277,22 @@ def maximize_active_table(config_holder: list[dict], cycler: WindowCycler) -> No
         print(f"  [{ts}] Active window is not a poker table.")
         log_event(logger, logging.INFO, "window_state.maximize_skipped")
         return
+    monitors = get_monitors()
+    monitor_index = _monitor_index_for_hwnd(hwnd, monitors) if monitors else None
+
+    # Force normal state first so positioning affects the eventual maximize monitor.
+    user32.ShowWindow(hwnd, SW_RESTORE)
+    if monitor_index is not None:
+        _anchor_window_within_monitor(hwnd, monitors[monitor_index])
     user32.ShowWindow(hwnd, SW_MAXIMIZE)
     print(f"  [{ts}] Maximized active poker table.")
-    log_event(logger, logging.INFO, "window_state.maximized_active", hwnd=hwnd)
+    log_event(
+        logger,
+        logging.INFO,
+        "window_state.maximized_active",
+        hwnd=hwnd,
+        monitor_index=monitor_index,
+    )
 
 
 def main() -> None:
@@ -365,6 +413,9 @@ def main() -> None:
         on_export_diagnostics=_on_export_diagnostics,
         on_exit=_on_exit,
     )
+
+    # Open settings automatically on startup.
+    open_settings_dialog(_config_path(), _on_config_saved)
 
     # Thread-ready hooks
     on_thread_ready = []

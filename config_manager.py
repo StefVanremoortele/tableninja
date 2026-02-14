@@ -6,7 +6,7 @@ from pathlib import Path
 
 from hotkey_loop import parse_hotkey_string
 
-CURRENT_CONFIG_VERSION = 3
+CURRENT_CONFIG_VERSION = 4
 
 DEFAULT_ROOT_CONFIG: dict = {
     "config_version": CURRENT_CONFIG_VERSION,
@@ -42,6 +42,8 @@ DEFAULT_ROOT_CONFIG: dict = {
         "gap": 0,
         "monitor_indices": [0],
         "distribution": "balanced",
+        "layout_mode": "fixed",
+        "auto_window_size_policy": "ignore_fixed_size",
         "resize_mode": "resize_fill",
         "per_monitor": {
             "cols": 2,
@@ -76,6 +78,12 @@ DEFAULT_PLATFORM_CONFIG: dict = {
 }
 
 _ALLOWED_DISTRIBUTIONS = {"balanced", "fill_first"}
+_ALLOWED_LAYOUT_MODES = {"fixed", "auto_per_monitor"}
+_ALLOWED_AUTO_WINDOW_SIZE_POLICIES = {
+    "ignore_fixed_size",
+    "honor_fixed_size",
+    "disable_auto_if_set",
+}
 _ALLOWED_RESIZE_MODES = {"resize_fill", "move_only", "ratio_fit"}
 
 
@@ -201,6 +209,19 @@ def _validate_grid(config: dict, errors: list[str]) -> None:
     if distribution not in _ALLOWED_DISTRIBUTIONS:
         errors.append(
             f"grid.distribution must be one of {sorted(_ALLOWED_DISTRIBUTIONS)}."
+        )
+
+    layout_mode = grid.get("layout_mode")
+    if layout_mode not in _ALLOWED_LAYOUT_MODES:
+        errors.append(
+            f"grid.layout_mode must be one of {sorted(_ALLOWED_LAYOUT_MODES)}."
+        )
+
+    auto_window_size_policy = grid.get("auto_window_size_policy")
+    if auto_window_size_policy not in _ALLOWED_AUTO_WINDOW_SIZE_POLICIES:
+        errors.append(
+            "grid.auto_window_size_policy must be one of "
+            f"{sorted(_ALLOWED_AUTO_WINDOW_SIZE_POLICIES)}."
         )
 
     resize_mode = grid.get("resize_mode")
@@ -422,6 +443,26 @@ def migrate_config(raw_config: dict) -> tuple[dict, bool, list[str]]:
         migrated["config_version"] = 3
         notes.append("Migrated config from v2 to v3.")
         version = 3
+        changed = True
+
+    if version < 4:
+        if "grid" not in migrated or not isinstance(migrated["grid"], dict):
+            migrated["grid"] = {
+                "layout_mode": "fixed",
+                "auto_window_size_policy": "ignore_fixed_size",
+            }
+            changed = True
+        else:
+            if "layout_mode" not in migrated["grid"]:
+                migrated["grid"]["layout_mode"] = "fixed"
+                changed = True
+            if "auto_window_size_policy" not in migrated["grid"]:
+                migrated["grid"]["auto_window_size_policy"] = "ignore_fixed_size"
+                changed = True
+
+        migrated["config_version"] = 4
+        notes.append("Migrated config from v3 to v4.")
+        version = 4
         changed = True
 
     if version != CURRENT_CONFIG_VERSION:

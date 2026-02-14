@@ -63,6 +63,101 @@ def _calculate_grid(num_windows: int, cols: int, rows: int) -> tuple[int, int]:
     return cols, rows
 
 
+def _median(values: list[float]) -> float:
+    ordered = sorted(values)
+    n = len(ordered)
+    mid = n // 2
+    if n % 2:
+        return ordered[mid]
+    return (ordered[mid - 1] + ordered[mid]) / 2.0
+
+
+def _determine_target_aspect_ratio(
+    windows: list[PokerWindow],
+    window_size: dict | None,
+    auto_window_size_policy: str,
+) -> float:
+    if auto_window_size_policy == "honor_fixed_size" and isinstance(window_size, dict):
+        width = window_size.get("width")
+        height = window_size.get("height")
+        if isinstance(width, int) and isinstance(height, int) and width > 0 and height > 0:
+            return width / height
+
+    aspects: list[float] = []
+    for w in windows:
+        source_size = _get_window_size(w.hwnd)
+        if not source_size:
+            continue
+        src_w, src_h = source_size
+        if src_w > 0 and src_h > 0:
+            aspects.append(src_w / src_h)
+
+    if aspects:
+        return _median(aspects)
+    return 16.0 / 9.0
+
+
+def _calculate_auto_grid(
+    num_windows: int,
+    monitor: MonitorWorkArea,
+    padding: int,
+    gap: int,
+    target_aspect: float,
+) -> tuple[int, int]:
+    if num_windows <= 0:
+        return 1, 1
+
+    candidates: list[dict] = []
+    for cols in range(1, num_windows + 1):
+        rows = math.ceil(num_windows / cols)
+        usable_w = monitor.width - 2 * padding - max(0, cols - 1) * gap
+        usable_h = monitor.height - 2 * padding - max(0, rows - 1) * gap
+        if usable_w <= 0 or usable_h <= 0:
+            continue
+
+        cell_w = usable_w / cols
+        cell_h = usable_h / rows
+        if cell_w <= 0 or cell_h <= 0:
+            continue
+
+        occupancy = num_windows / (rows * cols)
+        cell_aspect = cell_w / cell_h
+        aspect_error = abs(math.log(cell_aspect / target_aspect))
+        aspect_score = 1.0 / (1.0 + aspect_error)
+        area = cell_w * cell_h
+        candidates.append(
+            {
+                "cols": cols,
+                "rows": rows,
+                "occupancy": occupancy,
+                "aspect_error": aspect_error,
+                "aspect_score": aspect_score,
+                "area": area,
+            }
+        )
+
+    if not candidates:
+        return _calculate_grid(num_windows, 0, 0)
+
+    max_area = max(c["area"] for c in candidates)
+    for c in candidates:
+        area_score = c["area"] / max_area if max_area > 0 else 0.0
+        c["total_score"] = 0.50 * c["occupancy"] + 0.35 * c["aspect_score"] + 0.15 * area_score
+
+    best = max(
+        candidates,
+        key=lambda c: (
+            c["total_score"],
+            c["occupancy"],
+            -c["aspect_error"],
+            c["area"],
+            -c["rows"],
+            -c["cols"],
+        ),
+    )
+    return int(best["cols"]), int(best["rows"])
+
+
 def _select_monitors(
     monitors: list[MonitorWorkArea], grid_config: dict
 ) -> list[MonitorWorkArea]:
@@ -129,6 +224,8 @@ def compute_placements(
     gap = grid_config.get("gap", 0)
     distribution = grid_config.get("distribution", "balanced")
     resize_mode = grid_config.get("resize_mode", "resize_fill")
+    layout_mode = grid_config.get("layout_mode", "fixed")
+    auto_window_size_policy = grid_config.get("auto_window_size_policy", "ignore_fixed_size")
 
     active_monitors = _select_monitors(monitors, grid_config)
 
@@ -186,19 +283,44 @@ def compute_placements(
             continue
         monitor = monitors[mon_idx]
 
-        per_monitor = grid_config.get("per_monitor", {})
-        cols, rows = _calculate_grid(
-            len(group_windows),
-            per_monitor.get("cols", 0),
-            per_monitor.get("rows", 0),
-        )
+        window_size_cfg = grid_config.get("window_size")
+        effective_layout_mode = layout_mode
+        if (
+            effective_layout_mode == "auto_per_monitor"
+            and auto_window_size_policy == "disable_auto_if_set"
+            and window_size_cfg
+        ):
+            effective_layout_mode = "fixed"
+
+        if effective_layout_mode == "auto_per_monitor":
+            target_aspect = _determine_target_aspect_ratio(
+                group_windows,
+                window_size_cfg,
+                auto_window_size_policy,
+            )
+            cols, rows = _calculate_auto_grid(
+                len(group_windows),
+                monitor,
+                padding,
+                gap,
+                target_aspect,
+            )
+        else:
+            per_monitor = grid_config.get("per_monitor", {})
+            cols, rows = _calculate_grid(
+                len(group_windows),
+                per_monitor.get("cols", 0),
+                per_monitor.get("rows", 0),
+            )
 
         usable_w = monitor.width - 2 * padding - max(0, cols - 1) * gap
         usable_h = monitor.height - 2 * padding - max(0, rows - 1) * gap
         cell_w = usable_w // cols
         cell_h = usable_h // rows
 
-        window_size = grid_config.get("window_size")
+        window_size = window_size_cfg
+        if effective_layout_mode == "auto_per_monitor" and auto_window_size_policy == "ignore_fixed_size":
+            window_size = None
         default_w = window_size["width"] if window_size else cell_w
         default_h = window_size["height"] if window_size else cell_h
 
@@ -229,8 +351,6 @@ def compute_placements(
                         scale = min(cell_w / src_w, cell_h / src_h)
                         fit_w = max(1, int(src_w * scale))
                         fit_h = max(1, int(src_h * scale))
-                        x = x + (cell_w - fit_w) // 2
-                        y = y + (cell_h - fit_h) // 2
                         win_w = fit_w
                         win_h = fit_h
 

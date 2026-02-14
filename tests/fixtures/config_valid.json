@@ -1,5 +1,5 @@
 ﻿{
-  "config_version": 3,
+  "config_version": 4,
   "hotkey": "ctrl+shift+t",
   "hotkey_tile_all": "ctrl+shift+t",
   "hotkey_tile_active_monitor": "ctrl+shift+a",
@@ -46,6 +46,8 @@
       0
     ],
     "distribution": "fill_first",
+    "layout_mode": "fixed",
+    "auto_window_size_policy": "ignore_fixed_size",
     "resize_mode": "resize_fill",
     "per_monitor": {
       "cols": 2,

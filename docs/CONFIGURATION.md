@@ -98,6 +98,8 @@ Monitor indices come from `monitor_info.get_monitors()`, sorted left-to-right.
   "gap": 0,
   "monitor_indices": [0],
   "distribution": "fill_first",
+  "layout_mode": "fixed",
+  "auto_window_size_policy": "ignore_fixed_size",
   "resize_mode": "resize_fill",
   "per_monitor": {
     "cols": 2,
@@ -111,6 +113,13 @@ Monitor indices come from `monitor_info.get_monitors()`, sorted left-to-right.
 - `gap`: spacing between grid cells
 - `monitor_indices`: active monitors for non-overridden windows
 - `distribution`: choose `balanced` (round-robin) or `fill_first` (pack monitor-by-monitor)
+- `layout_mode`:
+- `fixed`: use configured `per_monitor.cols/rows` logic
+- `auto_per_monitor`: compute the best grid shape per monitor based on current table counts and aspect-fit scoring
+- `auto_window_size_policy`:
+- `ignore_fixed_size`: auto mode ignores `window_size` and uses computed cell sizing
+- `honor_fixed_size`: auto mode still applies fixed `window_size` when placing
+- `disable_auto_if_set`: if `window_size` is configured, auto mode is bypassed and fixed grid logic is used
 - `resize_mode`:
 - `resize_fill`: fill each grid cell (legacy behavior)
 - `move_only`: keep each window size and only move it to the cell anchor (clamped to monitor bounds)
