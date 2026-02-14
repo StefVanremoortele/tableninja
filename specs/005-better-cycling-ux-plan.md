@@ -34,3 +34,6 @@ Task Checklist: `tasks/005-better-cycling-ux-tasks.md`
 - Enhanced `WindowCycler` behavior
 - Tests for sequence behavior
 
+## Understanding Estimation (After Planning)
+- 9/10
+
