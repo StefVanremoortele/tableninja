@@ -8,3 +8,4 @@
  - remove blue color from 'highlight color' configuration in Appearance tabview
  - make input fields have the same width stretch
  - the monitor/grid preview screen should fill the container
+ - project refactoring/restructuring for scalability
