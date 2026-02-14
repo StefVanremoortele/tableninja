@@ -2,7 +2,7 @@
 
 Feature Tag: CYCLUX
 Spec: `specs/005-better-cycling-ux.md`
-Task Checklist: `tasks/005-better-cycling-ux-tasks.md`
+Task Checklist: `specs/005-better-cycling-ux-tasks.md`
 
 ## Implementation Plan
 
@@ -40,4 +40,5 @@ Task Checklist: `tasks/005-better-cycling-ux-tasks.md`
 ## Execution Estimation (After Implementation)
 - comprehension: 10/10
 - quality: 9/10
+
 

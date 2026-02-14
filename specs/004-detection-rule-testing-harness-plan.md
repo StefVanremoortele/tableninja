@@ -2,7 +2,7 @@
 
 Feature Tag: TESTHAR
 Spec: `specs/004-detection-rule-testing-harness.md`
-Task Checklist: `tasks/004-detection-rule-testing-harness-tasks.md`
+Task Checklist: `specs/004-detection-rule-testing-harness-tasks.md`
 
 ## Implementation Plan
 
@@ -38,4 +38,5 @@ Task Checklist: `tasks/004-detection-rule-testing-harness-tasks.md`
 
 ## Understanding Estimation (After Execution)
 - 10/10
+
 

@@ -2,7 +2,7 @@
 
 Feature Tag: CFGVAL
 Spec: `specs/002-config-validation-and-migration.md`
-Task Checklist: `tasks/002-config-validation-and-migration-tasks.md`
+Task Checklist: `specs/002-config-validation-and-migration-tasks.md`
 
 ## Implementation Plan
 
@@ -38,4 +38,5 @@ Task Checklist: `tasks/002-config-validation-and-migration-tasks.md`
 - `config_manager.py`
 - Updated `main.py` and settings save integration
 - Test module with config fixtures
+
 

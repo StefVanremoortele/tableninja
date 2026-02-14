@@ -32,3 +32,6 @@
 - FOCUSGUARD-03: Implemented allowlist matching helpers for title/class/process and bare-token matching.
 - FOCUSGUARD-04: Added settings UI controls for focus mode and allowlist editing, and wired live tracker updates.
 - FOCUSGUARD-05: Added focus-guard policy tests and tracker decision telemetry logging.
+- GOV-01: Aligned repository structure with constitution by moving all TODO checklist files from `tasks/` into `specs/`.
+- GOV-02: Updated all `Task Checklist:` references in plan files to point to `specs/<NNN-...-tasks.md>`.
+- GOV-03: Re-validated full test suite after governance path updates to ensure no behavior regressions.

@@ -2,7 +2,7 @@
 
 Feature Tag: FOCUSGUARD
 Spec: `specs/006-safer-focus-guard.md`
-Task Checklist: `tasks/006-safer-focus-guard-tasks.md`
+Task Checklist: `specs/006-safer-focus-guard-tasks.md`
 
 ## Implementation Plan
 
@@ -42,4 +42,5 @@ Task Checklist: `tasks/006-safer-focus-guard-tasks.md`
 ## Execution Estimation (After Implementation)
 - comprehension: 10/10
 - quality: 9/10
+
 

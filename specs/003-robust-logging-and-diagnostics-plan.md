@@ -2,7 +2,7 @@
 
 Feature Tag: LOGDIAG
 Spec: `specs/003-robust-logging-and-diagnostics.md`
-Task Checklist: `tasks/003-robust-logging-and-diagnostics-tasks.md`
+Task Checklist: `specs/003-robust-logging-and-diagnostics-tasks.md`
 
 ## Implementation Plan
 
@@ -36,4 +36,5 @@ Task Checklist: `tasks/003-robust-logging-and-diagnostics-tasks.md`
 - `logging_setup.py`, `diagnostics.py`
 - Updated modules with structured logging calls
 - Tray integration for export action
+
 

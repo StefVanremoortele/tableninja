@@ -2,7 +2,7 @@
 
 Feature Tag: MLCMD
 Spec: `specs/001-multi-layout-commands.md`
-Task Checklist: `tasks/001-multi-layout-commands-tasks.md`
+Task Checklist: `specs/001-multi-layout-commands-tasks.md`
 
 ## Implementation Plan
 
@@ -37,4 +37,5 @@ Task Checklist: `tasks/001-multi-layout-commands-tasks.md`
 - Updated config and hotkey mapping
 - Command dispatch + filter-aware tiling
 - Tray/settings controls and logic tests
+
 
