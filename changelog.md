@@ -17,3 +17,8 @@
 - LOGDIAG-03: Added diagnostics zip exporter (`diagnostics.py`) with metadata, optional config snapshot, bounded log inclusion, and size limits.
 - LOGDIAG-04: Added tray command flow to export diagnostics directly from the app.
 - LOGDIAG-05: Added privacy controls (`logging.redact_window_titles`) and verification tests for logging output and diagnostics redaction/limits.
+- TESTHAR-01: Added detection-harness baseline helpers and wired fixture-driven discovery under `tests/`.
+- TESTHAR-02: Added table-driven matcher tests for PokerStars/GG/Unibet rule behavior.
+- TESTHAR-03: Added anonymized real-world style detection fixture set (`tests/fixtures/detection_rule_cases.json`).
+- TESTHAR-04: Added false-positive regression scenarios and disabled-platform handling checks.
+- TESTHAR-05: Documented detection test commands and maintenance workflow in `docs/DEVELOPMENT.md`.

@@ -24,6 +24,25 @@ No external dependencies are currently required.
 4. Cycle next/prev and confirm focus + overlay behavior.
 5. Open settings from tray, save changes, verify live updates.
 
+## Test Commands
+
+```powershell
+python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+Detection-rule-only run:
+
+```powershell
+python -m unittest tests/test_004_detection_rule_harness.py -v
+```
+
+## Updating Detection Tests For New Platforms
+
+1. Add platform detection config + example cases to `tests/fixtures/detection_rule_cases.json`.
+2. Add at least one positive match case and one false-positive case for the new platform.
+3. Run `tests/test_004_detection_rule_harness.py` and verify all cases pass.
+4. If detection logic changes, update both fixtures and table-driven expectations in `tests/test_004_detection_rule_harness.py`.
+
 ## Code Quality Baseline (Suggested)
 
 - Add unit tests for `window_finder._matches_platform`.

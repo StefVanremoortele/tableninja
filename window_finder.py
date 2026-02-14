@@ -71,6 +71,15 @@ def _matches_platform(title: str, class_name: str, platform_cfg: dict) -> bool:
     return True
 
 
+def _matches_any_enabled_platform(title: str, class_name: str, platforms: dict) -> bool:
+    """Check if a title/class pair matches any enabled platform rules."""
+    return any(
+        _matches_platform(title, class_name, cfg)
+        for cfg in platforms.values()
+        if cfg.get("enabled", True)
+    )
+
+
 def is_poker_window(hwnd: int, platforms: dict) -> bool:
     """Fast check: is this single hwnd a poker table window?"""
     if not user32.IsWindowVisible(hwnd):
@@ -79,11 +88,7 @@ def is_poker_window(hwnd: int, platforms: dict) -> bool:
     if not title:
         return False
     class_name = _get_class_name(hwnd)
-    return any(
-        _matches_platform(title, class_name, cfg)
-        for cfg in platforms.values()
-        if cfg.get("enabled", True)
-    )
+    return _matches_any_enabled_platform(title, class_name, platforms)
 
 
 def find_poker_tables(platforms: dict) -> list[PokerWindow]:

@@ -1,0 +1,91 @@
+﻿{
+  "platforms": {
+    "pokerstars": {
+      "enabled": true,
+      "detection": {
+        "window_class": "PokerStarsTableFrameClass",
+        "exclude_titles": ["Lobby", "Cashier"]
+      }
+    },
+    "ggpoker": {
+      "enabled": true,
+      "detection": {
+        "title_pattern": "NLH|PLO",
+        "title_contains_any": ["Hold'em", "Omaha", "NL", "PLO", "Sit & Go"],
+        "exclude_titles": ["Lobby", "Cashier", "My Tournaments"]
+      }
+    },
+    "unibet": {
+      "enabled": true,
+      "detection": {
+        "title_pattern": ": Buy-in ",
+        "title_contains_any": ["Hold'em", "Texas Hold'em", ": Buy-in "],
+        "exclude_titles": ["Lobby"]
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "pokerstars_table_class_match",
+      "platform": "pokerstars",
+      "title": "Table Orion - NL Hold'em",
+      "class_name": "PokerStarsTableFrameClass",
+      "expected": true
+    },
+    {
+      "id": "pokerstars_lobby_excluded",
+      "platform": "pokerstars",
+      "title": "PokerStars Lobby",
+      "class_name": "PokerStarsTableFrameClass",
+      "expected": false
+    },
+    {
+      "id": "ggpoker_nlh_title_match",
+      "platform": "ggpoker",
+      "title": "NLH 100 Hold'em 6-max",
+      "class_name": "Chrome_WidgetWin_1",
+      "expected": true
+    },
+    {
+      "id": "ggpoker_cashier_excluded",
+      "platform": "ggpoker",
+      "title": "Cashier - Balance",
+      "class_name": "Chrome_WidgetWin_1",
+      "expected": false
+    },
+    {
+      "id": "unibet_buyin_title_match",
+      "platform": "unibet",
+      "title": "Texas Hold'em : Buy-in 5",
+      "class_name": "Qt5QWindowIcon",
+      "expected": true
+    },
+    {
+      "id": "unibet_lobby_excluded",
+      "platform": "unibet",
+      "title": "Unibet Lobby",
+      "class_name": "Qt5QWindowIcon",
+      "expected": false
+    }
+  ],
+  "false_positives": [
+    {
+      "id": "random_browser_window",
+      "title": "News - Browser",
+      "class_name": "Chrome_WidgetWin_1",
+      "expected": false
+    },
+    {
+      "id": "tournament_dialog",
+      "title": "My Tournaments",
+      "class_name": "Chrome_WidgetWin_1",
+      "expected": false
+    },
+    {
+      "id": "generic_lobby",
+      "title": "Lobby",
+      "class_name": "Qt5QWindowIcon",
+      "expected": false
+    }
+  ]
+}
