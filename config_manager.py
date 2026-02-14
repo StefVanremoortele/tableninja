@@ -6,7 +6,7 @@ from pathlib import Path
 
 from hotkey_loop import parse_hotkey_string
 
-CURRENT_CONFIG_VERSION = 2
+CURRENT_CONFIG_VERSION = 3
 
 DEFAULT_ROOT_CONFIG: dict = {
     "config_version": CURRENT_CONFIG_VERSION,
@@ -14,6 +14,9 @@ DEFAULT_ROOT_CONFIG: dict = {
     "hotkey_tile_all": "ctrl+shift+t",
     "hotkey_tile_active_monitor": "ctrl+shift+a",
     "hotkey_tile_platform": "ctrl+shift+p",
+    "hotkey_minimize_all": "ctrl+shift+m",
+    "hotkey_restore_all": "ctrl+shift+r",
+    "hotkey_maximize_active": "ctrl+shift+x",
     "hotkey_cycle_next": "f5",
     "hotkey_cycle_prev": "f6",
     "layout_commands": {
@@ -39,6 +42,7 @@ DEFAULT_ROOT_CONFIG: dict = {
         "gap": 0,
         "monitor_indices": [0],
         "distribution": "balanced",
+        "resize_mode": "resize_fill",
         "per_monitor": {
             "cols": 2,
             "rows": 2,
@@ -72,6 +76,7 @@ DEFAULT_PLATFORM_CONFIG: dict = {
 }
 
 _ALLOWED_DISTRIBUTIONS = {"balanced", "fill_first"}
+_ALLOWED_RESIZE_MODES = {"resize_fill", "move_only", "ratio_fit"}
 
 
 class ConfigValidationError(Exception):
@@ -196,6 +201,12 @@ def _validate_grid(config: dict, errors: list[str]) -> None:
     if distribution not in _ALLOWED_DISTRIBUTIONS:
         errors.append(
             f"grid.distribution must be one of {sorted(_ALLOWED_DISTRIBUTIONS)}."
+        )
+
+    resize_mode = grid.get("resize_mode")
+    if resize_mode not in _ALLOWED_RESIZE_MODES:
+        errors.append(
+            f"grid.resize_mode must be one of {sorted(_ALLOWED_RESIZE_MODES)}."
         )
 
     per_monitor = grid.get("per_monitor")
@@ -341,6 +352,9 @@ def validate_config(config: dict) -> list[str]:
     _validate_hotkey("hotkey_tile_all", config.get("hotkey_tile_all"), errors)
     _validate_hotkey("hotkey_tile_active_monitor", config.get("hotkey_tile_active_monitor"), errors)
     _validate_hotkey("hotkey_tile_platform", config.get("hotkey_tile_platform"), errors)
+    _validate_hotkey("hotkey_minimize_all", config.get("hotkey_minimize_all"), errors)
+    _validate_hotkey("hotkey_restore_all", config.get("hotkey_restore_all"), errors)
+    _validate_hotkey("hotkey_maximize_active", config.get("hotkey_maximize_active"), errors)
     _validate_hotkey("hotkey_cycle_next", config.get("hotkey_cycle_next"), errors)
     _validate_hotkey("hotkey_cycle_prev", config.get("hotkey_cycle_prev"), errors)
 
@@ -386,6 +400,28 @@ def migrate_config(raw_config: dict) -> tuple[dict, bool, list[str]]:
         migrated["config_version"] = 2
         notes.append("Migrated config from v1 to v2.")
         version = 2
+        changed = True
+
+    if version < 3:
+        if "hotkey_minimize_all" not in migrated:
+            migrated["hotkey_minimize_all"] = "ctrl+shift+m"
+            changed = True
+        if "hotkey_restore_all" not in migrated:
+            migrated["hotkey_restore_all"] = "ctrl+shift+r"
+            changed = True
+        if "hotkey_maximize_active" not in migrated:
+            migrated["hotkey_maximize_active"] = "ctrl+shift+x"
+            changed = True
+        if "grid" not in migrated or not isinstance(migrated["grid"], dict):
+            migrated["grid"] = {"resize_mode": "resize_fill"}
+            changed = True
+        elif "resize_mode" not in migrated["grid"]:
+            migrated["grid"]["resize_mode"] = "resize_fill"
+            changed = True
+
+        migrated["config_version"] = 3
+        notes.append("Migrated config from v2 to v3.")
+        version = 3
         changed = True
 
     if version != CURRENT_CONFIG_VERSION:

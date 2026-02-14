@@ -38,8 +38,11 @@ _CMD_SETTINGS = 1
 _CMD_TILE_ALL = 2
 _CMD_TILE_ACTIVE = 3
 _CMD_TILE_PLATFORM = 4
-_CMD_EXPORT_DIAGNOSTICS = 5
-_CMD_EXIT = 6
+_CMD_MINIMIZE_ALL = 5
+_CMD_RESTORE_ALL = 6
+_CMD_MAXIMIZE_ACTIVE = 7
+_CMD_EXPORT_DIAGNOSTICS = 8
+_CMD_EXIT = 9
 logger = logging.getLogger("tableninja.tray")
 
 
@@ -52,6 +55,9 @@ class SystemTray:
         on_tile_all: Callable[[], None],
         on_tile_active_monitor: Callable[[], None],
         on_tile_platform: Callable[[], None],
+        on_minimize_all: Callable[[], None],
+        on_restore_all: Callable[[], None],
+        on_maximize_active: Callable[[], None],
         on_export_diagnostics: Callable[[], None] | None,
         on_exit: Callable[[], None],
     ) -> None:
@@ -59,6 +65,9 @@ class SystemTray:
         self._on_tile_all = on_tile_all
         self._on_tile_active_monitor = on_tile_active_monitor
         self._on_tile_platform = on_tile_platform
+        self._on_minimize_all = on_minimize_all
+        self._on_restore_all = on_restore_all
+        self._on_maximize_active = on_maximize_active
         self._on_export_diagnostics = on_export_diagnostics
         self._on_exit = on_exit
         self._hwnd: int = 0
@@ -164,6 +173,9 @@ class SystemTray:
         user32.AppendMenuW(menu, MF_STRING, _CMD_TILE_ALL, "Tile All")
         user32.AppendMenuW(menu, MF_STRING, _CMD_TILE_ACTIVE, "Tile Active Monitor")
         user32.AppendMenuW(menu, MF_STRING, _CMD_TILE_PLATFORM, "Tile Platform Filter")
+        user32.AppendMenuW(menu, MF_STRING, _CMD_MINIMIZE_ALL, "Minimize All Tables")
+        user32.AppendMenuW(menu, MF_STRING, _CMD_RESTORE_ALL, "Restore All Tables")
+        user32.AppendMenuW(menu, MF_STRING, _CMD_MAXIMIZE_ACTIVE, "Maximize Active Table")
         if self._on_export_diagnostics:
             user32.AppendMenuW(menu, MF_STRING, _CMD_EXPORT_DIAGNOSTICS, "Export Diagnostics")
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
@@ -186,6 +198,12 @@ class SystemTray:
             self._on_tile_active_monitor()
         elif cmd == _CMD_TILE_PLATFORM:
             self._on_tile_platform()
+        elif cmd == _CMD_MINIMIZE_ALL:
+            self._on_minimize_all()
+        elif cmd == _CMD_RESTORE_ALL:
+            self._on_restore_all()
+        elif cmd == _CMD_MAXIMIZE_ACTIVE:
+            self._on_maximize_active()
         elif cmd == _CMD_EXPORT_DIAGNOSTICS and self._on_export_diagnostics:
             self._on_export_diagnostics()
         elif cmd == _CMD_EXIT:

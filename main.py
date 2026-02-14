@@ -9,6 +9,7 @@ from ctypes import wintypes
 from datetime import datetime
 
 from window_finder import find_poker_tables
+from window_finder import is_poker_window
 from monitor_info import get_monitors, MonitorWorkArea
 from tiler import compute_placements, apply_placements
 from hotkey_loop import HotkeyListener
@@ -17,6 +18,7 @@ from active_tracker import ActiveWindowTracker
 from system_tray import SystemTray
 from settings_dialog import open_settings_dialog
 from win32_types import user32
+from win32_types import SW_MINIMIZE, SW_RESTORE, SW_MAXIMIZE
 from config_manager import ConfigValidationError, load_config_file, save_config_file
 from diagnostics import export_diagnostics
 from logging_setup import configure_logging, log_event, sanitize_window_title
@@ -71,6 +73,14 @@ def _resolve_tile_hotkeys(config: dict) -> dict[str, str]:
         "tile_all": tile_all,
         "tile_active_monitor": config.get("hotkey_tile_active_monitor", "ctrl+shift+a"),
         "tile_platform": config.get("hotkey_tile_platform", "ctrl+shift+p"),
+    }
+
+
+def _resolve_window_state_hotkeys(config: dict) -> dict[str, str]:
+    return {
+        "minimize_all": config.get("hotkey_minimize_all", "ctrl+shift+m"),
+        "restore_all": config.get("hotkey_restore_all", "ctrl+shift+r"),
+        "maximize_active": config.get("hotkey_maximize_active", "ctrl+shift+x"),
     }
 
 
@@ -193,6 +203,50 @@ def tile_tables(config_holder: list[dict], cycler: WindowCycler, mode: str = "al
     cycler.set_tile_order([p.hwnd for p in placements])
 
 
+def minimize_all_tables(config_holder: list[dict], cycler: WindowCycler) -> None:
+    config = config_holder[0]
+    ts = datetime.now().strftime("%H:%M:%S")
+    cycler.dismiss()
+    tables = find_poker_tables(config["platforms"])
+    if not tables:
+        print(f"  [{ts}] No poker tables found to minimize.")
+        log_event(logger, logging.INFO, "window_state.minimize_none")
+        return
+    for t in tables:
+        user32.ShowWindow(t.hwnd, SW_MINIMIZE)
+    print(f"  [{ts}] Minimized {len(tables)} table(s).")
+    log_event(logger, logging.INFO, "window_state.minimized", count=len(tables))
+
+
+def restore_all_tables(config_holder: list[dict], cycler: WindowCycler) -> None:
+    config = config_holder[0]
+    ts = datetime.now().strftime("%H:%M:%S")
+    cycler.dismiss()
+    tables = find_poker_tables(config["platforms"])
+    if not tables:
+        print(f"  [{ts}] No poker tables found to restore.")
+        log_event(logger, logging.INFO, "window_state.restore_none")
+        return
+    for t in tables:
+        user32.ShowWindow(t.hwnd, SW_RESTORE)
+    print(f"  [{ts}] Restored {len(tables)} table(s).")
+    log_event(logger, logging.INFO, "window_state.restored", count=len(tables))
+
+
+def maximize_active_table(config_holder: list[dict], cycler: WindowCycler) -> None:
+    config = config_holder[0]
+    ts = datetime.now().strftime("%H:%M:%S")
+    cycler.dismiss()
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd or not is_poker_window(hwnd, config["platforms"]):
+        print(f"  [{ts}] Active window is not a poker table.")
+        log_event(logger, logging.INFO, "window_state.maximize_skipped")
+        return
+    user32.ShowWindow(hwnd, SW_MAXIMIZE)
+    print(f"  [{ts}] Maximized active poker table.")
+    log_event(logger, logging.INFO, "window_state.maximized_active", hwnd=hwnd)
+
+
 def main() -> None:
     _set_dpi_aware()
     config = load_config()
@@ -239,9 +293,13 @@ def main() -> None:
 
     # Build hotkey map
     tile_hotkeys = _resolve_tile_hotkeys(config)
+    state_hotkeys = _resolve_window_state_hotkeys(config)
     hotkey_tile_all = tile_hotkeys["tile_all"]
     hotkey_tile_active = tile_hotkeys["tile_active_monitor"]
     hotkey_tile_platform = tile_hotkeys["tile_platform"]
+    hotkey_minimize_all = state_hotkeys["minimize_all"]
+    hotkey_restore_all = state_hotkeys["restore_all"]
+    hotkey_maximize_active = state_hotkeys["maximize_active"]
     hotkey_next = config.get("hotkey_cycle_next", "f5")
     hotkey_prev = config.get("hotkey_cycle_prev", "f6")
 
@@ -249,8 +307,11 @@ def main() -> None:
         1: (hotkey_tile_all, lambda: tile_tables(config_holder, cycler, mode="all")),
         2: (hotkey_tile_active, lambda: tile_tables(config_holder, cycler, mode="active_monitor")),
         3: (hotkey_tile_platform, lambda: tile_tables(config_holder, cycler, mode="platform")),
-        4: (hotkey_next, cycler.cycle_next),
-        5: (hotkey_prev, cycler.cycle_prev),
+        4: (hotkey_minimize_all, lambda: minimize_all_tables(config_holder, cycler)),
+        5: (hotkey_restore_all, lambda: restore_all_tables(config_holder, cycler)),
+        6: (hotkey_maximize_active, lambda: maximize_active_table(config_holder, cycler)),
+        7: (hotkey_next, cycler.cycle_next),
+        8: (hotkey_prev, cycler.cycle_prev),
     }
 
     # Settings save callback
@@ -298,6 +359,9 @@ def main() -> None:
         on_tile_all=lambda: tile_tables(config_holder, cycler, mode="all"),
         on_tile_active_monitor=lambda: tile_tables(config_holder, cycler, mode="active_monitor"),
         on_tile_platform=lambda: tile_tables(config_holder, cycler, mode="platform"),
+        on_minimize_all=lambda: minimize_all_tables(config_holder, cycler),
+        on_restore_all=lambda: restore_all_tables(config_holder, cycler),
+        on_maximize_active=lambda: maximize_active_table(config_holder, cycler),
         on_export_diagnostics=_on_export_diagnostics,
         on_exit=_on_exit,
     )
@@ -312,6 +376,9 @@ def main() -> None:
     print(f"  Tile all:            {hotkey_tile_all}")
     print(f"  Tile active monitor: {hotkey_tile_active}")
     print(f"  Tile platform:       {hotkey_tile_platform}")
+    print(f"  Minimize all:        {hotkey_minimize_all}")
+    print(f"  Restore all:         {hotkey_restore_all}")
+    print(f"  Maximize active:     {hotkey_maximize_active}")
     print(f"  Cycle next:          {hotkey_next}")
     print(f"  Cycle prev:          {hotkey_prev}")
     print()

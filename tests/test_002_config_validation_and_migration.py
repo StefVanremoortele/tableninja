@@ -33,8 +33,12 @@ class ConfigValidationAndMigrationTests(TestCase):
         self.assertIn("hotkey_tile_all", config)
         self.assertIn("hotkey_tile_active_monitor", config)
         self.assertIn("hotkey_tile_platform", config)
+        self.assertIn("hotkey_minimize_all", config)
+        self.assertIn("hotkey_restore_all", config)
+        self.assertIn("hotkey_maximize_active", config)
         self.assertIn("layout_commands", config)
         self.assertIn("platform_filter", config["layout_commands"])
+        self.assertEqual(config["grid"]["resize_mode"], "resize_fill")
         self.assertTrue(any("Migrated config" in n for n in notes))
 
     def test_prepare_config_rejects_invalid_fixture_with_clear_errors(self) -> None:
@@ -79,3 +83,19 @@ class ConfigValidationAndMigrationTests(TestCase):
         joined = "\n".join(ctx.exception.errors)
         self.assertIn("tracking.focus_guard_mode", joined)
         self.assertIn("tracking.focus_allowlist", joined)
+
+    def test_prepare_config_rejects_invalid_resize_mode_and_new_hotkeys(self) -> None:
+        raw = json.loads((FIXTURES / "config_valid.json").read_text(encoding="utf-8-sig"))
+        raw["grid"]["resize_mode"] = "stretch_everything"
+        raw["hotkey_minimize_all"] = ""
+        raw["hotkey_restore_all"] = "ctrl+shift+"
+        raw["hotkey_maximize_active"] = "this-is-not-a-hotkey"
+
+        with self.assertRaises(ConfigValidationError) as ctx:
+            prepare_config(raw)
+
+        joined = "\n".join(ctx.exception.errors)
+        self.assertIn("grid.resize_mode", joined)
+        self.assertIn("hotkey_minimize_all", joined)
+        self.assertIn("hotkey_restore_all", joined)
+        self.assertIn("hotkey_maximize_active", joined)

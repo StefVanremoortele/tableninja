@@ -1,9 +1,12 @@
 {
-  "config_version": 2,
+  "config_version": 3,
   "hotkey": "ctrl+shift+t",
   "hotkey_tile_all": "ctrl+shift+t",
   "hotkey_tile_active_monitor": "ctrl+shift+a",
   "hotkey_tile_platform": "ctrl+shift+p",
+  "hotkey_minimize_all": "ctrl+shift+m",
+  "hotkey_restore_all": "ctrl+shift+r",
+  "hotkey_maximize_active": "ctrl+shift+x",
   "hotkey_cycle_next": "f5",
   "hotkey_cycle_prev": "f6",
   "layout_commands": {
@@ -84,6 +87,7 @@
       0
     ],
     "distribution": "fill_first",
+    "resize_mode": "resize_fill",
     "per_monitor": {
       "cols": 2,
       "rows": 2
